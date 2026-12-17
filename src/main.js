@@ -75,22 +75,32 @@
     $('end').classList.remove('hidden');
   }
 
+  // 구간 안내: 처음 들어가는 구간이면 멈추고 조작법을 보여줌 (한 번 본 건 다시 안 띄움)
+  const seenIntro = new Set();
+  let intro = null;
+
   function loop(now) {
     if (!running) return;
+    if (!intro && !seenIntro.has(state.phase) && state.phase !== 'done') { intro = state.phase; seenIntro.add(intro); }
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    window.Stage3.step(state, dt, { move: pendingMove, tap: pendingTaps > 0 });
-    if (pendingTaps > 0) pendingTaps--;
+    if (!intro) {
+      window.Stage3.step(state, dt, { move: pendingMove, tap: pendingTaps > 0 });
+      if (pendingTaps > 0) pendingTaps--;
+    }
     pendingMove = 0;
-    R.draw(g, state, { timeScale: window.Stage3.GAME_TIME_SCALE, stairSteps: window.Stage3.STAIR_STEPS });
+    R.draw(g, state, { timeScale: window.Stage3.GAME_TIME_SCALE, stairSteps: window.Stage3.STAIR_STEPS, intro, now });
     if (state.phase === 'done') { finish(); return; }
     requestAnimationFrame(loop);
   }
+
+  function closeIntro() { intro = null; pendingTaps = 0; pendingMove = 0; }
 
   // 입력: 하차는 아무 데나 연타, 승강장은 왼쪽/오른쪽, 계단은 누른 쪽 칸에서 연타
   cv.addEventListener('pointerdown', (e) => {
     if (!running) return;
     e.preventDefault();
+    if (intro) { closeIntro(); return; }
     const rect = cv.getBoundingClientRect();
     const left = e.clientX - rect.left < rect.width / 2;
     if (state.phase === 'alight') { pendingTaps++; return; }
@@ -104,6 +114,7 @@
   });
   window.addEventListener('keydown', (e) => {
     if (!running) return;
+    if (intro) { if (e.key === ' ' || e.key === 'Enter') closeIntro(); return; }
     if (e.key === 'ArrowLeft') pendingMove = -1;
     else if (e.key === 'ArrowRight') pendingMove = 1;
     else if (e.key === ' ' || e.key === 'ArrowUp') { if (state.phase !== 'run') pendingTaps++; }

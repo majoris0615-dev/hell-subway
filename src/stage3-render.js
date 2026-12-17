@@ -346,10 +346,6 @@
       roundRect(g, CX - 80, H - 62, 160, 34, 10, C.danger);
       text(g, '뒤에서 밀려옴!', CX, H - 39, 15, C.white, 'center', 500);
     }
-    if (st.time < 2.5 + (st.alightEnd || 0)) {
-      roundRect(g, 30, 104, W - 60, 32, 10, 'rgba(255,255,255,0.92)');
-      text(g, '화면 왼쪽, 오른쪽을 눌러 틈으로 끼어들기', CX, 125, 13, C.text);
-    }
   }
 
   // ───── 계단: 오른쪽은 오르는 줄, 왼쪽은 내려오는 쪽 ─────
@@ -388,19 +384,89 @@
     }
     drawPerson(g, colX(t.col, 0), 640, 1.05, { hair: '#2C2C2C', shirt: C.player, hairStyle: 0, tall: 1 }, { player: true });
     if (st.stun > 0) text(g, '쿵', colX(t.col, 0), 470, 26, C.danger, 'center', 500);
-    if (t.step < 3) {
-      roundRect(g, 24, 104, W - 48, 50, 10, 'rgba(255,255,255,0.94)');
-      text(g, '연타해서 올라가기, 앞사람이 막으면 못 감', CX, 124, 13, C.text);
-      text(g, '왼쪽 누르면 내려오는 쪽으로 끼어들기', CX, 143, 12, '#5E5E5E');
+  }
+
+  // 손가락 아이콘 (누르는 위치 안내)
+  function finger(g, x, y, s, pulse) {
+    g.save();
+    g.globalAlpha = 0.95;
+    g.beginPath(); g.arc(x, y, 22 * s + pulse * 10, 0, Math.PI * 2); g.fillStyle = 'rgba(216,90,48,0.22)'; g.fill();
+    roundRect(g, x - 7 * s, y - 4 * s, 14 * s, 34 * s, 7 * s, C.skin);
+    roundRect(g, x - 15 * s, y + 18 * s, 30 * s, 26 * s, 9 * s, C.skin);
+    g.restore();
+  }
+
+  // 화면 위 조작 버튼 표시 (실제 누르는 영역은 화면 왼쪽 절반 / 오른쪽 절반)
+  function drawControls(g, st, now) {
+    const pulse = (Math.sin(now / 120) + 1) / 2;
+    if (st.phase === 'alight') {
+      g.beginPath(); g.arc(CX, 505, 44 + pulse * 6, 0, Math.PI * 2); g.fillStyle = 'rgba(216,90,48,0.85)'; g.fill();
+      text(g, '연타!', CX, 513, 22, C.white, 'center', 500);
+      return;
+    }
+    if (st.phase === 'run') {
+      for (const side of [-1, 1]) {
+        const x = side < 0 ? 44 : W - 44;
+        g.beginPath(); g.arc(x, H - 110, 30, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fill();
+        text(g, side < 0 ? '◀' : '▶', x, H - 102, 24, C.text, 'center', 500);
+      }
+      g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2; g.setLineDash([6, 6]);
+      g.beginPath(); g.moveTo(CX, 70); g.lineTo(CX, H - 150); g.stroke(); g.setLineDash([]);
+      return;
+    }
+    if (st.phase === 'stairs') {
+      const up = st.stair.col === 'up';
+      roundRect(g, 14, H - 70, 150, 52, 14, up ? 'rgba(255,255,255,0.85)' : 'rgba(216,90,48,0.9)');
+      text(g, up ? '◀ 내려오는 쪽으로' : '연타!', 89, H - 37, up ? 15 : 22, up ? C.text : C.white, 'center', 500);
+      roundRect(g, W - 164, H - 70, 150, 52, 14, up ? 'rgba(216,90,48,0.9)' : 'rgba(255,255,255,0.85)');
+      text(g, up ? '연타!' : '올라가는 줄로 ▶', W - 89, H - 37, up ? 22 : 15, up ? C.white : C.text, 'center', 500);
     }
   }
 
+  const INTRO = {
+    alight: {
+      title: '1. 삼성역 하차',
+      lines: ['문 앞에 타려는 사람들이 막고 있어요', '화면 아무 데나 빠르게 연타해서 내리세요', '7초 안에 못 내리면 다음 역까지 끌려감'],
+    },
+    run: {
+      title: '2. 계단까지 뚫고 가기',
+      lines: ['왼쪽 누르면 왼쪽, 오른쪽 누르면 오른쪽으로 한 칸', '앞사람 뒤에 막히면 빈 줄로 옮기세요', '빨간 ! 는 곧 멈추는 사람, ↻ 는 백팩 회전'],
+    },
+    stairs: {
+      title: '3. 계단 오르기',
+      lines: ['오른쪽 연타로 한 칸씩, 앞사람 있으면 못 감', '왼쪽 누르면 내려오는 쪽으로 끼어들기', '빠르지만 내려오는 사람과 부딪히면 밀려남'],
+    },
+  };
+
+  function drawIntro(g, phase, now) {
+    const info = INTRO[phase];
+    if (!info) return;
+    g.fillStyle = 'rgba(44,44,44,0.55)'; g.fillRect(0, 0, W, H);
+    roundRect(g, 24, 150, W - 48, 300, 18, C.white);
+    text(g, info.title, CX, 196, 22, C.text, 'center', 500);
+    info.lines.forEach((l, i) => text(g, l, CX, 240 + i * 30, 14, i === 2 ? '#993C1D' : C.text));
+    // 조작 그림
+    const pulse = (Math.sin(now / 150) + 1) / 2;
+    if (phase === 'alight') finger(g, CX, 350, 1, pulse);
+    else {
+      roundRect(g, 60, 336, 110, 44, 10, '#E6F1FB');
+      roundRect(g, 190, 336, 110, 44, 10, '#E6F1FB');
+      text(g, phase === 'run' ? '◀ 왼쪽' : '◀ 끼어들기', 115, 364, 14, '#0C447C', 'center', 500);
+      text(g, phase === 'run' ? '오른쪽 ▶' : '연타', 245, 364, 14, '#0C447C', 'center', 500);
+    }
+    roundRect(g, 80, 398, W - 160, 38, 12, C.player);
+    text(g, '눌러서 시작', CX, 423, 16, C.white, 'center', 500);
+  }
+
   function draw(g, st, opts) {
+    const now = opts.now || 0;
     if (st.phase === 'alight') drawAlight(g, st);
     else if (st.phase === 'run') drawRun(g, st);
     else drawClimb(g, st, opts.stairSteps);
     drawHud(g, st, opts);
     drawFlash(g, st);
+    if (opts.intro) drawIntro(g, opts.intro, now);
+    else drawControls(g, st, now);
   }
 
   root.Stage3Render = { draw, W, H, clockText };
