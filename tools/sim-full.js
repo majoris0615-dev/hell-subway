@@ -47,15 +47,29 @@ function play(seed, p) {
   });
   clock += b.r.gameSec; mental = b.r.mental;
   // 3. 차내
-  const c = run(Ride, RideRender, Ride.create({ seed: seed + 2, clockSec: clock, mental }), () => ({}));
+  let rt = 0;
+  const c = run(Ride, RideRender, Ride.create({ seed: seed + 2, clockSec: clock, mental }), (s) => {
+    rt -= dt;
+    const ev = s.ev && s.ev.live && !s.ev.done ? s.ev : null;
+    if (!ev || rt > 0 || !p.ride) {
+      if (!ev && p.ride && s.segPhase === 'stop' && rt <= 0 && (s.seated ? s.arrived >= 9 : s.depth > 0)) { rt = 1 / p.tapRate; return { tap: true }; }
+      return {};
+    }
+    rt = Math.max(0.12, 1 / p.tapRate);
+    if (ev.type === 'jab') return { move: -ev.side };
+    if (ev.type === 'seat') return p.sit ? { move: ev.side } : {};
+    return { tap: true };
+  });
   clock += c.r.gameSec; mental = c.r.mental;
   // 4. 삼성
   let tc3 = 0, mc = 0;
-  const s3 = Stage3.create({ stationData: SAMSEONG, doorNo, crowd: 1.45, seed: seed + 3, clockSec: clock, mental });
+  const s3 = Stage3.create({ stationData: SAMSEONG, doorNo, crowd: 1.45, seed: seed + 3, clockSec: clock, mental, rideDepth: c.r.carry.rideDepth });
   const d = run(Stage3, Stage3Render, s3, (s) => {
     const input = {};
     tc3 -= dt; mc -= dt;
-    if ((s.phase === 'alight' || s.phase === 'stairs') && tc3 <= 0) { input.tap = true; tc3 = 1 / p.tapRate; }
+    if ((s.phase === 'alight' || s.phase === 'stairs' || s.phase === 'esc') && tc3 <= 0) { input.tap = true; tc3 = 1 / p.tapRate; }
+    if (s.phase === 'esc' && s.esc.col === 'stand' && p.ride) input.move = -1;
+    if (s.phase === 'run' && p.push && s.player.stuck && tc3 <= 0) { input.tap = true; tc3 = 1 / p.tapRate; }
     if (s.phase === 'run' && mc <= 0 && s.player.stuck && Math.abs(s.player.x - s.player.lane) < 0.05) {
       const pl = s.player;
       const free = (l) => !s.npcs.some((n) => Math.round(n.x) === l && n.z - pl.z > -0.6 && n.z - pl.z < 2.5);
@@ -67,7 +81,7 @@ function play(seed, p) {
   clock += d.r.gameSec; mental = d.r.mental;
   const arrive = clock + 60;
   return {
-    doorNo, queueLen, attempts: b.r.carry.attempts, meters: d.r.meters,
+    doorNo, queueLen, attempts: b.r.carry.attempts, meters: d.r.meters, push: c.r.carry.ridePush + d.r.pushCount, depth: c.r.carry.rideDepth, seated: c.r.carry.seatedRide,
     real: [a.real, b.real, c.real, d.real].map((x) => x.toFixed(0)).join('+'),
     arrive, late: arrive > 9 * 3600, mental,
     done: a.done && b.done && c.done && d.done,
@@ -77,6 +91,10 @@ function play(seed, p) {
 
 const hh = (sec) => `${String(Math.floor(sec / 3600)).padStart(2, '0')}:${String(Math.floor(sec % 3600 / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 const profiles = {
+  '잘함: 차내 대응, 밀기, 6/s': { targetDoor: '9-2', tapRate: 6, ride: true, push: true },
+  '잘함 + 자리 앉기': { targetDoor: '3-3', tapRate: 6, ride: true, push: true, sit: true },
+  '보통: 차내 대응, 밀기 안 함, 4.5/s': { targetDoor: '3-3', tapRate: 4.5, ride: true },
+  '가운데 5-2, 대응+밀기 4.5/s': { targetDoor: '5-2', tapRate: 4.5, ride: true, push: true },
   '빠른하차 9-2 노림, 연타 6/s': { targetDoor: '9-2', tapRate: 6 },
   '빠른하차 3-3 노림, 연타 4.5/s': { targetDoor: '3-3', tapRate: 4.5 },
   '들어온 곳 그대로, 연타 6/s': { tapRate: 6 },
@@ -87,6 +105,6 @@ for (const [name, p] of Object.entries(profiles)) {
   console.log(`\n[${name}]`);
   for (const seed of [11, 22, 33, 44]) {
     const r = play(seed, p);
-    console.log(`문 ${r.doorNo} 줄 ${String(r.queueLen).padStart(2)} | 열차 ${r.attempts}번째 | 계단 ${r.meters}m | 실제 ${r.real}초 | 도착 ${hh(r.arrive)} ${r.late ? '지각' : '정시'} | 멘탈 ${r.mental} | 사건 ${r.events} | 완료 ${r.done}`);
+    console.log(`문 ${r.doorNo} 줄 ${String(r.queueLen).padStart(2)} | 열차 ${r.attempts}번째 | 계단 ${r.meters}m | 실제 ${r.real}초 | 도착 ${hh(r.arrive)} ${r.late ? '지각' : '정시'} | 멘탈 ${r.mental} | 문까지 ${r.depth}${r.seated ? '(앉음)' : ''} 밀침 ${r.push} | 사건 ${r.events} | 완료 ${r.done}`);
   }
 }

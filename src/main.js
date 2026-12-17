@@ -1,7 +1,7 @@
 // 전체 출근 흐름: 신림 줄 서기 → 탑승 → 차내 → 삼성 하차, 계단까지, 계단 오르기
 (function () {
   const START_CLOCK = 8 * 3600 + 30 * 60; // 08:30 신림역 승강장
-  const EXIT_SEC = 60;                    // 계단 위에서 출구까지 자동 처리(게임 초)
+  const EXIT_SEC = 20;                    // 에스컬레이터 위에서 회사 출입문까지(게임 초)
   const DEADLINE = 9 * 3600;
   const CROWD = 1.45;                     // 2호선 출근시간 최고 혼잡도 144.6% (2026년 2분기)
 
@@ -30,10 +30,10 @@
       ctx: (acc) => ({ stationData: SILLIM, targetStairs: SAMSEONG.stairs, crowd: CROWD }) },
     { id: 'board', logic: () => window.Stage2, render: () => window.Stage2Render, input: 'tap',
       ctx: (acc) => ({ queueLen: acc.queueLen, doorNo: acc.doorNo, crowd: CROWD }) },
-    { id: 'ride', logic: () => window.Ride, render: () => window.RideRender, input: 'tap',
+    { id: 'ride', logic: () => window.Ride, render: () => window.RideRender, input: 'zones',
       ctx: () => ({}) },
     { id: 'samseong', logic: () => window.Stage3, render: () => window.Stage3Render, input: 'stage3',
-      ctx: (acc) => ({ stationData: SAMSEONG, doorNo: acc.doorNo, crowd: CROWD }) },
+      ctx: (acc) => ({ stationData: SAMSEONG, doorNo: acc.doorNo, crowd: CROWD, rideDepth: acc.rideDepth }) },
   ];
 
   let acc = null, idx = 0, state = null, running = false, last = 0;
@@ -50,7 +50,7 @@
   }
 
   function start() {
-    acc = { clock: START_CLOCK, mental: 100, events: [], seed: Math.floor(Math.random() * 1e9), doorNo: '5-2', queueLen: 6, attempts: 1, meters: 0 };
+    acc = { clock: START_CLOCK, mental: 100, events: [], seed: Math.floor(Math.random() * 1e9), doorNo: '5-2', queueLen: 6, attempts: 1, meters: 0, rideDepth: 0, ridePush: 0, seatedRide: false, pushCount: 0 };
     $('start').classList.add('hidden');
     $('end').classList.add('hidden');
     startStage(0);
@@ -66,7 +66,7 @@
     acc.mental = r.mental;
     acc.events.push(...r.events);
     Object.assign(acc, r.carry || {});
-    if (f.id === 'samseong') { acc.meters = r.meters; acc.stairDoor = r.stairDoor; }
+    if (f.id === 'samseong') { acc.meters = r.meters; acc.stairDoor = r.stairDoor; acc.pushCount = r.pushCount || 0; }
     if (idx + 1 < FLOW.length) startStage(idx + 1);
     else finish();
   }
@@ -83,6 +83,8 @@
     $('rTrain').textContent = acc.attempts > 1 ? `${acc.attempts}번째 열차` : '첫 열차';
     $('rMeters').textContent = `${acc.meters}m`;
     $('rMental').textContent = `${acc.mental}`;
+    $('rPush').textContent = `${acc.ridePush + acc.pushCount}명`;
+    $('rSeat').textContent = acc.seatedRide ? '앉아서 옴' : '서서 옴';
     let worst = null;
     for (const e of acc.events) if (!worst || e.penalty > worst.penalty) worst = e;
     const w = $('worst');
@@ -127,15 +129,25 @@
     const mode = FLOW[idx].input;
     if (mode === 'hold') { hold = left ? -1 : 1; return; }
     if (mode === 'tap') { pendingTaps++; return; }
+    const fx = (e.clientX - rect.left) / rect.width;
+    if (mode === 'zones') { if (fx > 1 / 3 && fx < 2 / 3) pendingTaps++; else pendingMove = fx <= 1 / 3 ? -1 : 1; return; }
     // 삼성역 구간
     if (state.phase === 'alight') { pendingTaps++; return; }
+    if (state.phase === 'esc') {
+      const side = left ? 'walk' : 'stand';
+      if (side !== state.esc.col) pendingMove = left ? -1 : 1;
+      else pendingTaps++;
+      return;
+    }
     if (state.phase === 'stairs') {
       const side = left ? 'down' : 'up';
       if (side !== state.stair.col) pendingMove = left ? -1 : 1;
       else pendingTaps++;
       return;
     }
-    pendingMove = left ? -1 : 1;
+    // 계단까지 구간: 왼쪽 1/3 이동, 가운데 밀기, 오른쪽 1/3 이동
+    if (fx > 1 / 3 && fx < 2 / 3) pendingTaps++;
+    else pendingMove = fx <= 1 / 3 ? -1 : 1;
   });
   const release = () => { hold = 0; };
   cv.addEventListener('pointerup', release);
@@ -148,9 +160,10 @@
     const mode = FLOW[idx].input;
     if (mode === 'hold') { if (e.key === 'ArrowLeft') hold = -1; else if (e.key === 'ArrowRight') hold = 1; return; }
     if (mode === 'tap') { if (e.key === ' ' || e.key === 'ArrowUp') pendingTaps++; return; }
+    if (mode === 'zones') { if (e.key === 'ArrowLeft') pendingMove = -1; else if (e.key === 'ArrowRight') pendingMove = 1; else if (e.key === ' ' || e.key === 'ArrowUp') pendingTaps++; return; }
     if (e.key === 'ArrowLeft') pendingMove = -1;
     else if (e.key === 'ArrowRight') pendingMove = 1;
-    else if (e.key === ' ' || e.key === 'ArrowUp') { if (state.phase !== 'run') pendingTaps++; }
+    else if (e.key === ' ' || e.key === 'ArrowUp') pendingTaps++;
   });
   window.addEventListener('keyup', (e) => {
     if (e.key === 'ArrowLeft' && hold === -1) hold = 0;

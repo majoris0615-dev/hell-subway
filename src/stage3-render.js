@@ -232,6 +232,7 @@
     let right = '';
     if (st.phase === 'alight') right = '하차 중';
     else if (st.phase === 'run') right = `계단 ${Math.max(0, Math.ceil(st.meters - st.player.z))}m`;
+    else if (st.phase === 'esc') right = `출구까지 ${Math.max(0, Math.ceil(26 - st.esc.step))}칸`;
     else right = `계단 ${Math.min(st.stair.step, opts.stairSteps)}/${opts.stairSteps}`;
     text(g, right, W - 22, 38, 13, C.text, 'right', 500);
   }
@@ -241,7 +242,7 @@
     if (!f || st.time > f.until) return;
     g.font = '500 14px sans-serif';
     const w = Math.min(W - 30, g.measureText(f.text).width + 28);
-    const color = f.kind === 'hit' ? C.danger : f.kind === 'aura' ? '#3B6D11' : f.kind === 'stuck' ? '#854F0B' : '#185FA5';
+    const color = f.kind === 'hit' ? C.danger : f.kind === 'aura' ? '#3B6D11' : f.kind === 'stuck' ? '#854F0B' : f.kind === 'push' ? '#993556' : '#185FA5';
     roundRect(g, (W - w) / 2, 64, w, 32, 10, color);
     text(g, f.text, W / 2, 85, 14, C.white, 'center', 500);
   }
@@ -386,6 +387,45 @@
     if (st.stun > 0) text(g, '쿵', colX(t.col, 0), 470, 26, C.danger, 'center', 500);
   }
 
+  // 출구 에스컬레이터: 왼쪽 걷는 줄, 오른쪽 서 있는 줄
+  function drawEsc(g, st) {
+    const e = st.esc;
+    g.fillStyle = '#B5D4F4'; g.fillRect(0, 0, W, H);
+    g.fillStyle = C.wall; g.fillRect(0, 150, W, H - 150);
+    const rows = 16;
+    const yOf = (rel) => 600 - rel * 30 * (1 - rel * 0.025);
+    const halfW = (rel) => 150 * (1 - rel * 0.03);
+    const frac = e.step % 1;
+    for (let k = rows; k >= 0; k--) {
+      const r0 = k - frac;
+      const y0 = yOf(r0 + 1), y1 = yOf(r0), hw = halfW(Math.max(0, r0));
+      g.fillStyle = '#5E5E5E'; g.fillRect(CX - hw, y0, hw * 2, y1 - y0 + 1);
+      g.fillStyle = C.yellow; g.fillRect(CX - hw, y1 - 2, hw * 2, 2);
+    }
+    // 양쪽 손잡이 벨트
+    g.strokeStyle = '#2C2C2C'; g.lineWidth = 10;
+    for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(CX + sd * 160, H); g.lineTo(CX + sd * halfW(rows) * 1.05, yOf(rows)); g.stroke(); }
+    text(g, '걸어 올라가는 줄', CX - 75, 140, 13, C.text, 'center', 500);
+    text(g, '서서 가는 줄', CX + 75, 140, 13, C.text, 'center', 500);
+    const colX = (col, rel) => CX + (col === 'walk' ? -1 : 1) * 75 * (1 - rel * 0.03);
+    const items = [];
+    // 오른쪽은 한 칸씩 빽빽하게 서 있음
+    for (let q = 1; q < rows; q += 1.3) {
+      if (e.col === 'stand' || q > 0) items.push({ rel: q, col: 'stand', look: { hair: ['#412402', '#444444', '#2C2C2C'][Math.floor(q) % 3], shirt: ['#0F6E56', '#3C3489', '#5E5E5E', '#185FA5'][Math.floor(q) % 4], hairStyle: Math.floor(q) % 3, tall: 1 }, phone: Math.floor(q) % 2 === 0 });
+    }
+    for (const b of e.blockers) {
+      const rel = b.step - e.step;
+      if (rel > -1 && rel < rows) items.push({ rel, col: b.gone ? 'stand' : 'walk', look: { hair: '#633806', shirt: '#993556', hairStyle: 1, tall: 1 }, phone: true, blocker: !b.gone });
+    }
+    items.sort((a, b) => b.rel - a.rel);
+    for (const it of items) {
+      const sc = Math.max(0.35, 1 - it.rel * 0.05) * 0.9;
+      const h = drawPerson(g, colX(it.col, it.rel), yOf(it.rel), sc, it.look, { phone: it.phone });
+      if (it.blocker && it.rel < 6) bubble(g, colX(it.col, it.rel) + 20 * sc, h.headY - 10, sc, '!', C.danger);
+    }
+    drawPerson(g, colX(e.col, 0), 640, 1.05, { hair: '#2C2C2C', shirt: C.player, hairStyle: 0, tall: 1 }, { player: true });
+  }
+
   // 손가락 아이콘 (누르는 위치 안내)
   function finger(g, x, y, s, pulse) {
     g.save();
@@ -411,7 +451,26 @@
         text(g, side < 0 ? '◀' : '▶', x, H - 102, 24, C.text, 'center', 500);
       }
       g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2; g.setLineDash([6, 6]);
-      g.beginPath(); g.moveTo(CX, 70); g.lineTo(CX, H - 150); g.stroke(); g.setLineDash([]);
+      for (const x of [W / 3, W * 2 / 3]) { g.beginPath(); g.moveTo(x, 70); g.lineTo(x, H - 150); g.stroke(); }
+      g.setLineDash([]);
+      // 가운데: 앞사람 밀기. 막혔을 때만 진하게
+      const stuck = st.player.stuck;
+      g.beginPath(); g.arc(CX, H - 110, 34 + (stuck ? pulse * 5 : 0), 0, Math.PI * 2);
+      g.fillStyle = stuck ? 'rgba(216,90,48,0.9)' : 'rgba(255,255,255,0.45)'; g.fill();
+      if (st.pushGauge > 0) {
+        g.beginPath(); g.arc(CX, H - 110, 38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, st.pushGauge / 100));
+        g.strokeStyle = '#FAC775'; g.lineWidth = 5; g.stroke();
+      }
+      text(g, '밀기', CX, H - 104, 17, stuck ? C.white : C.text, 'center', 500);
+      if (st.pushCount) text(g, `밀친 사람 ${st.pushCount}명`, CX, H - 58, 12, C.white, 'center', 500);
+      return;
+    }
+    if (st.phase === 'esc') {
+      const walk = st.esc.col === 'walk';
+      roundRect(g, 14, H - 70, 150, 52, 14, walk ? 'rgba(216,90,48,0.9)' : 'rgba(255,255,255,0.85)');
+      text(g, walk ? '연타!' : '◀ 걷는 줄로', 89, H - 37, walk ? 22 : 15, walk ? C.white : C.text, 'center', 500);
+      roundRect(g, W - 164, H - 70, 150, 52, 14, 'rgba(255,255,255,0.85)');
+      text(g, walk ? '서는 줄로 ▶' : '서서 가는 중', W - 89, H - 37, 15, C.text, 'center', 500);
       return;
     }
     if (st.phase === 'stairs') {
@@ -429,12 +488,16 @@
       lines: ['문 앞에 타려는 사람들이 막고 있어요', '화면 아무 데나 빠르게 연타해서 내리세요', '7초 안에 못 내리면 다음 역까지 끌려감'],
     },
     run: {
-      title: '4. 계단까지 뚫고 가기', left: '◀ 왼쪽', right: '오른쪽 ▶',
-      lines: ['왼쪽 누르면 왼쪽, 오른쪽 누르면 오른쪽으로 한 칸', '앞사람 뒤에 막히면 빈 줄로 옮기세요', '빨간 ! 는 곧 멈추는 사람, ↻ 는 백팩 회전'],
+      title: '4. 계단까지 뚫고 가기', left: '◀ 이동', mid: '밀기', right: '이동 ▶',
+      lines: ['양옆을 누르면 한 칸 이동, 틈 없으면 3번 빠르게', '막히면 가운데 연타로 앞사람 밀고 지나가기', '술 취한 사람은 밀면 시비, 밀친 수는 기록됨'],
     },
     stairs: {
       title: '5. 계단 오르기', left: '◀ 끼어들기', right: '연타',
-      lines: ['오른쪽 연타로 한 칸씩, 앞사람 있으면 못 감', '왼쪽 누르면 내려오는 쪽으로 끼어들기', '빠르지만 내려오는 사람과 부딪히면 밀려남'],
+      lines: ['에스컬레이터 없는 계단, 오른쪽은 꽉 찬 줄', '왼쪽은 덜 붐비지만 내려오는 사람이 있음', '부딪히면 두 칸 밀려남'],
+    },
+    esc: {
+      title: '6. 출구 에스컬레이터', left: '◀ 걷는 줄 연타', right: '서는 줄 ▶',
+      lines: ['오른쪽은 서서 가고 왼쪽은 걸어 올라가는 줄', '왼쪽에 가만히 선 사람이 막으면 연타로 죄송합니다', '네 번이면 마지못해 비켜줌, 아니면 오른쪽에 서기'],
     },
   };
 
@@ -447,7 +510,12 @@
     info.lines.forEach((l, i) => text(g, l, CX, 240 + i * 30, 14, i === 2 ? '#993C1D' : C.text));
     const pulse = (Math.sin(now / 150) + 1) / 2;
     if (info.tap) finger(g, CX, 350, 1, pulse);
-    else {
+    else if (info.mid) {
+      [[info.left, 70], [info.mid, CX], [info.right, W - 70]].forEach(([t, x], i) => {
+        roundRect(g, x - 48, 336, 96, 44, 10, i === 1 ? '#FAECE7' : '#E6F1FB');
+        text(g, t, x, 364, 14, i === 1 ? '#993C1D' : '#0C447C', 'center', 500);
+      });
+    } else {
       roundRect(g, 60, 336, 110, 44, 10, '#E6F1FB');
       roundRect(g, 190, 336, 110, 44, 10, '#E6F1FB');
       text(g, info.left, 115, 364, 14, '#0C447C', 'center', 500);
@@ -472,6 +540,7 @@
     const now = opts.now || 0;
     if (st.phase === 'alight') drawAlight(g, st);
     else if (st.phase === 'run') drawRun(g, st);
+    else if (st.phase === 'esc') drawEsc(g, st);
     else drawClimb(g, st, opts.stairSteps);
     drawHud(g, st, opts);
     drawFlash(g, st);

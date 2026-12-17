@@ -9,7 +9,9 @@
   const GAME_TIME_SCALE = 2.0; // 플레이 1초 = 게임 2초
   const LANE_CHANGE_SPEED = 5; // 레인 이동 속도(레인/초)
   const MIN_DISTANCE = 18;     // 계단 바로 앞에서 내려도 최소 이동 거리(m)
-  const STAIR_STEPS = 18;      // 계단 칸 수
+  const STAIR_STEPS = 18;
+  const ESC_STEPS = 26;   // 대합실 → 지상 출구 에스컬레이터
+  const ESC_SPEED = 1.4;  // 서 있어도 올라가는 속도(칸/초)      // 계단 칸 수
   const PLAYER_HALF = 0.3;
   const MAX_LANE = 2;          // 레인 -2 ~ 2 (5개)
   const FUNNEL = 7;            // 계단 앞 몇 m부터 바깥 레인이 난간으로 막히는지
@@ -149,12 +151,12 @@
       mental: ctx.mental == null ? 100 : ctx.mental,
       mentalStart: ctx.mental == null ? 100 : ctx.mental,
       player: { z: 0, x: 0, lane: 0, stuck: false },
-      alight: { gauge: 0, timer: 7, surgeTimer: 1 + r(), surgeWarn: 0, surging: 0, logged: false },
+      alight: { gauge: ctx.rideDepth == null ? 0 : [30, 20, 10, 0][ctx.rideDepth] || 0, timer: 7, surgeTimer: 1 + r(), surgeWarn: 0, surging: 0, logged: false },
       stair: null,
       npcs: [], walls: [],
       oppositeDone: false,
       shoveTimer: 4 + r() * 3, shove: null, warnBehind: 0,
-      refuseUntil: 0,
+      refuseUntil: 0, pushGauge: 0, pushCount: 0, squeeze: null,
       events: [], flash: null,
     };
     // 계단 앞 깔때기: 바깥 레인은 난간
@@ -263,7 +265,8 @@
       const dx = n.lane - n.x;
       n.x += Math.abs(dx) < 2.5 * dt ? dx : Math.sign(dx) * 2.5 * dt;
 
-      let v = isStopped(n) ? 0 : n.speed;
+      if (n.pushedStun > 0) n.pushedStun -= dt;
+      let v = isStopped(n) || n.pushedStun > 0 ? 0 : n.speed;
       // 계단에 가까울수록 정체
       const dist = s.meters - n.z;
       if (v > 0 && n.type !== 'shover' && dist < 6) v = Math.min(v, 0.6 + Math.max(0, dist) * 0.11);
@@ -311,14 +314,29 @@
       s.shove = null;
     }
 
-    // 레인 이동: 틈이 없으면 못 끼어듦
+    // 레인 이동: 틈이 없으면 같은 쪽을 빠르게 3번 눌러 밀고 끼어듦
     if (input.move) {
       const target = Math.max(-MAX_LANE, Math.min(MAX_LANE, p.lane + input.move));
-      const blocked = wallAt(s, target, p.z, 0.3) ||
-        s.npcs.some((n) => n.type !== 'shover' && laneOf(n.x) === target && n.z - p.z > -0.6 - n.tail && n.z - p.z < 0.7);
       if (target !== p.lane) {
-        if (blocked) { s.refuseUntil = s.time + 0.25; s.flash = { kind: 'info', text: '틈이 없음', until: s.time + 0.5 }; }
-        else p.lane = target;
+        const wall = wallAt(s, target, p.z, 0.3);
+        const blockers = s.npcs.filter((n) => n.type !== 'shover' && laneOf(n.x) === target && n.z - p.z > -0.6 - n.tail && n.z - p.z < 0.7);
+        if (wall) {
+          s.refuseUntil = s.time + 0.25; s.flash = { kind: 'info', text: '막혀 있음', until: s.time + 0.5 };
+        } else if (!blockers.length) {
+          p.lane = target; s.squeeze = null;
+        } else {
+          if (s.squeeze && s.squeeze.dir === input.move && s.time - s.squeeze.t < 0.7) s.squeeze.count += 1;
+          else s.squeeze = { dir: input.move, count: 1 };
+          s.squeeze.t = s.time;
+          if (s.squeeze.count >= 3) {
+            s.squeeze = null;
+            for (const n of blockers) shoveNpc(s, n, input.move);
+            p.lane = target;
+          } else {
+            s.refuseUntil = s.time + 0.25;
+            s.flash = { kind: 'info', text: `틈이 없음, ${3 - s.squeeze.count}번 더 누르면 밀고 끼어들기`, until: s.time + 0.7 };
+          }
+        }
       }
     }
     const dx = p.lane - p.x;
@@ -389,6 +407,22 @@
       }
     }
 
+    // 가운데 연타: 앞사람을 밀고 지나감
+    s.pushGauge = Math.max(0, s.pushGauge - 45 * dt);
+    if (input.tap) {
+      if (blocker) s.pushGauge += 34;
+      else s.flash = { kind: 'info', text: '앞이 비어 있음', until: s.time + 0.4 };
+    }
+    if (blocker && s.pushGauge >= 100) {
+      s.pushGauge = 0;
+      const side = [1, -1].map((d) => laneOf(blocker.x) + d)
+        .find((l) => l >= -MAX_LANE && l <= MAX_LANE && !wallAt(s, l, blocker.z, 0.3));
+      shoveNpc(s, blocker, side != null ? side - laneOf(blocker.x) : 0);
+      if (side == null) blocker.z = p.z - 0.5; // 옆으로 비킬 데가 없으면 비집고 지나감
+      blocker.stuckTime = 0;
+      blocker = null;
+    }
+
     if (blocker) {
       targetZ = Math.max(p.z, Math.min(targetZ, blocker.z - 1.0 - blocker.tail));
       blocker.stuckTime += dt;
@@ -426,7 +460,23 @@
     }
   }
 
-  // ───── 계단: 오르는 줄은 정체, 내려오는 쪽은 빠르지만 부딪힘 ─────
+  // 내가 민 사람: 옆 레인으로 밀려나거나 잠깐 멈춤. 술 취한 사람은 시비, 단체는 다 같이 멈춰서 쳐다봄
+  function shoveNpc(s, n, dir) {
+    s.pushCount += 1;
+    if (dir) n.lane = Math.max(-MAX_LANE, Math.min(MAX_LANE, laneOf(n.x) + dir));
+    n.pushedStun = 0.8;
+    if (n.type === 'drunk') {
+      s.stun = 1.2; loseMental(s, 5);
+      addEvent(s, 'hit', '술 취한 사람을 밀었다가 시비 붙음', 7);
+    } else if (n.type === 'tourist') {
+      n.group.stopPhase = 'stop'; n.group.stopTimer = 2;
+      s.flash = { kind: 'push', text: '단체가 다 같이 멈춰서 쳐다봄', until: s.time + 1 };
+    } else {
+      s.flash = { kind: 'push', text: `밀고 지나감 (오늘 ${s.pushCount}명째)`, until: s.time + 0.8 };
+    }
+  }
+
+  // ───── 계단: 오른쪽은 꽉 찬 줄, 왼쪽은 덜 붐비지만 가끔 내려오는 사람 ─────
   function stepStairs(s, dt, input) {
     const t = s.stair;
     t.queue += 3 * dt; // 오르는 줄 앞사람 속도(칸/초)
@@ -469,8 +519,41 @@
     }
     if (input.tap && !blocked) {
       t.step += 1;
-      if (t.step >= STAIR_STEPS) s.phase = 'done';
+      if (t.step >= STAIR_STEPS) startEsc(s);
     }
+  }
+
+  // ───── 출구 에스컬레이터: 오른쪽은 서서 가는 줄, 왼쪽은 걸어 올라가는 줄 ─────
+  function startEsc(s) {
+    s.phase = 'esc';
+    const b = [{ step: 5 + s.rand() * 5, sorry: 0, gone: false, stuck: 0 }];
+    if (s.rand() < 0.5) b.push({ step: 15 + s.rand() * 4, sorry: 0, gone: false, stuck: 0 });
+    s.esc = { step: 0, col: 'stand', blockers: b };
+  }
+
+  function stepEsc(s, dt, input) {
+    const e = s.esc;
+    e.step += ESC_SPEED * dt; // 에스컬레이터는 다 같이 올라감
+    for (const b of e.blockers) b.step += ESC_SPEED * dt;
+    if (s.stun > 0) { s.stun -= dt; return; }
+    if (input.move) {
+      const col = input.move < 0 ? 'walk' : 'stand';
+      if (col !== e.col) { e.col = col; if (col === 'stand') { s.stun = 0.4; s.flash = { kind: 'info', text: '서 있는 줄에 끼어 섬', until: s.time + 0.7 }; } }
+    }
+    const blocker = e.col === 'walk' ? e.blockers.find((b) => !b.gone && b.step - e.step > 0 && b.step - e.step < 1.3) : null;
+    if (blocker) {
+      blocker.stuck += dt; loseMental(s, 1.0 * dt);
+      if (blocker.stuck > 0.8 && !blocker.logged) { blocker.logged = true; addEvent(s, 'stuck', '에스컬레이터 왼쪽에 가만히 서서 안 비켜주는 사람', 5); }
+      if (input.tap) {
+        blocker.sorry += 1;
+        s.flash = { kind: 'push', text: '죄송합니다...', until: s.time + 0.5 };
+        if (blocker.sorry >= 4) { blocker.gone = true; loseMental(s, 1); s.flash = { kind: 'info', text: '마지못해 비켜줌', until: s.time + 0.8 }; }
+      }
+    } else if (input.tap) {
+      if (e.col === 'walk') e.step += 1;
+      else s.flash = { kind: 'info', text: '오른쪽은 서서 가는 줄', until: s.time + 0.5 };
+    }
+    if (e.step >= ESC_STEPS) s.phase = 'done';
   }
 
   // 한 프레임 진행. input: { move: -1|0|1, tap: bool }
@@ -481,6 +564,7 @@
     if (s.phase === 'alight') stepAlight(s, dt, input);
     else if (s.phase === 'run') stepRun(s, dt, input);
     else if (s.phase === 'stairs') stepStairs(s, dt, input);
+    else if (s.phase === 'esc') stepEsc(s, dt, input);
     return s;
   }
 
@@ -496,8 +580,9 @@
       worst,
       meters: Math.round(s.meters),
       stairDoor: s.stairDoor,
+      pushCount: s.pushCount,
     };
   }
 
-  return { create, step, result, doorPos, nearestStair, STAIR_STEPS, GAME_TIME_SCALE, TYPES, MAX_LANE };
+  return { create, step, result, doorPos, nearestStair, STAIR_STEPS, ESC_STEPS, GAME_TIME_SCALE, TYPES, MAX_LANE };
 });
