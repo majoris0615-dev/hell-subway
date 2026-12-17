@@ -5,8 +5,9 @@
   else root.Ride = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   const STATIONS = ['신림', '봉천', '서울대입구', '낙성대', '사당', '방배', '서초', '교대', '강남', '역삼', '선릉', '삼성'];
-  const MOVE = 1.7;          // 역 사이 달리는 시간(실제 초)
-  const STOP = 1.7;          // 역에 서 있는 시간(실제 초)
+  const MOVE = 1.4;          // 사건 없을 때 역 사이 달리는 시간(실제 초)
+  const STOP = 1.0;          // 사건 없을 때 역에 서 있는 시간(실제 초)
+  const EV_PAD = 1.0;        // 사건이 끝난 뒤 다음으로 넘어가기 전 여유
   const STATION_SEC = 120;   // 한 정거장 게임 시간(초)
   const SURGE = { '사당': '사당에서 사람들이 몰려 들어옴', '교대': '교대에서 환승객이 밀려 들어옴', '강남': '강남에서 타는 사람이 더 많음' };
   const JABS = [['백팩', '앞사람 백팩에 얼굴을 맞음'], ['팔꿈치', '휴대폰 보는 사람 팔꿈치에 옆구리 찔림'], ['우산', '젖은 장우산이 바지에 닿음']];
@@ -29,7 +30,7 @@
       seg: 0, segPhase: 'move', segT: 0, ev: null,
       depth: 0, seated: false, pushCount: 0, squeezeTaps: 0,
       gameAdded: 0, mental: ctx.mental == null ? 100 : ctx.mental,
-      events: [], flash: null, arrived: 0, logged: {},
+      events: [], flash: null, arrived: 0, logged: {}, seen: {},
     };
     planMove(s);
     return s;
@@ -64,17 +65,25 @@
 
   function startEvent(s, ev) {
     ev.live = true;
-    if (ev.type === 'jab') ev.warn = 0.75;
-    if (ev.type === 'brake') ev.warn = 0.7;
+    // 처음 보는 사건은 더 길게 기다려 줌
+    const first = !s.seen[ev.type]; s.seen[ev.type] = true;
+    const slow = first ? 1.5 : 1;
+    if (ev.type === 'jab') ev.warn = 1.4 * slow;
+    if (ev.type === 'brake') ev.warn = 1.3 * slow;
     if (ev.type === 'surge') {
-      ev.meter = 60; ev.left = 1.4;
+      ev.meter = 60; ev.left = 2.4;
       if (s.seated) { loseMental(s, 2); say(s, 'stuck', '앉아 있어도 무릎 앞까지 사람이 밀려옴'); ev.done = true; }
     }
-    if (ev.type === 'seat') { ev.count = 0; ev.left = 1.3; }
+    if (ev.type === 'seat') { ev.count = 0; ev.left = 2.2 * slow; }
   }
 
   function stepEvent(s, dt, input) {
     const ev = s.ev;
+    stepEventInner(s, dt, input, ev);
+    if (ev.done) ev.endT = s.segT;
+  }
+
+  function stepEventInner(s, dt, input, ev) {
     if (ev.type === 'jab') {
       if (input.move === -ev.side) {
         ev.done = true; say(s, 'info', `${ev.what[0]} 피함`);
@@ -97,8 +106,8 @@
       }
     } else if (ev.type === 'surge') {
       ev.left -= dt;
-      ev.meter -= 48 * dt;
-      if (input.tap) ev.meter += 13;
+      ev.meter -= 32 * dt;
+      if (input.tap) ev.meter += 12;
       if (ev.meter <= 0) {
         ev.done = true; loseMental(s, 5);
         s.depth = Math.min(MAX_DEPTH, s.depth + 1);
@@ -117,6 +126,14 @@
         addEvent(s, 'hit', '눈앞의 빈자리를 옆 사람이 먼저 차지함', 3, 'seatlost');
       }
     }
+  }
+
+  // 사건이 있으면 사건이 끝나고 여유를 둔 뒤 넘어감
+  function segLen(s, base) {
+    const ev = s.ev;
+    if (!ev) return base;
+    if (!ev.done) return Infinity;
+    return Math.max(base, (ev.endT || 0) + EV_PAD);
   }
 
   // input: { move: -1|0|1, tap }
@@ -146,15 +163,16 @@
     }
 
     if (s.segPhase === 'move') {
-      s.pos = s.seg + Math.min(1, s.segT / MOVE);
-      if (s.segT >= MOVE && (!s.ev || s.ev.done || !s.ev.live)) {
+      const len = segLen(s, MOVE);
+      s.pos = s.seg + Math.min(0.95, s.segT / (isFinite(len) ? len : s.segT + 1.5));
+      if (s.segT >= segLen(s, MOVE)) {
         s.seg += 1; s.arrived = s.seg; s.pos = s.seg;
         s.gameAdded += STATION_SEC;
         s.segPhase = 'stop'; s.segT = 0; s.squeezeTaps = 0;
         if (s.arrived >= STATIONS.length - 1) { s.phase = 'done'; return s; }
         planStop(s);
       }
-    } else if (s.segT >= STOP && (!s.ev || s.ev.done || !s.ev.live)) {
+    } else if (s.segT >= segLen(s, STOP)) {
       s.segPhase = 'move'; s.segT = 0;
       planMove(s);
     }

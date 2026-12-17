@@ -20,6 +20,13 @@
     if (glow) { g.strokeStyle = '#FAC775'; g.lineWidth = 4; g.strokeRect(x + 4, 540, 62, 60); }
   }
 
+  // 사건 남은 시간 막대
+  function timeBar(g, left, full) {
+    const r = Math.max(0, Math.min(1, left / full));
+    roundRect(g, 46, 370, W - 92, 8, 4, 'rgba(255,255,255,0.7)');
+    roundRect(g, 46, 370, Math.max(4, (W - 92) * r), 8, 4, '#FAC775');
+  }
+
   function draw(g, s, opts) {
     const RD = root.Ride;
     const ST = RD.STATIONS;
@@ -72,10 +79,15 @@
       bubble(g, x, 560, 1.2, '!', C.danger);
       roundRect(g, x - 34, 600, 68, 26, 8, C.danger);
       text(g, ev.what[0], x, 618, 13, C.white, 'center', 500);
+      roundRect(g, 30, 300, W - 60, 64, 14, C.danger);
+      text(g, `${ev.side < 0 ? '왼쪽' : '오른쪽'}에서 ${ev.what[0]}!`, CX, 326, 16, C.white, 'center', 500);
+      text(g, `${ev.side < 0 ? '오른쪽 ▶' : '◀ 왼쪽'} 눌러서 피하기`, CX, 350, 14, C.white, 'center', 500);
+      timeBar(g, ev.warn, 1.4);
     }
     if (braking) {
       roundRect(g, 40, 300, W - 80, 56, 14, C.danger);
       text(g, '급정거! 가운데 눌러 손잡이 잡기', CX, 334, 16, C.white, 'center', 500);
+      timeBar(g, ev.warn, 1.3);
     }
     if (surging) {
       roundRect(g, 30, 300, W - 60, 64, 14, C.white);
@@ -86,6 +98,7 @@
     if (ev && ev.type === 'seat') {
       roundRect(g, 30, 300, W - 60, 56, 14, C.white);
       text(g, `${ev.side < 0 ? '◀ 왼쪽' : '오른쪽 ▶'} 빈자리! 3번 빠르게 (${ev.count}/3)`, CX, 334, 15, '#3B6D11', 'center', 500);
+      timeBar(g, ev.left, 2.2);
     }
 
     // 위쪽 노선도
@@ -112,10 +125,24 @@
     if (opts.intro) { drawIntroCard(g, INTRO[opts.intro], now); return; }
 
     // 조작 표시: 왼쪽 1/3, 가운데, 오른쪽 1/3
-    const midLabel = s.segPhase === 'stop' && !ev ? (s.seated ? '일어나기' : s.depth > 0 ? '문 쪽으로' : '버티기') : '잡기';
-    [[60, '◀'], [CX, midLabel], [W - 60, '▶']].forEach(([x, t], k) => {
-      roundRect(g, x - 48, H - 62, 96, 44, 12, k === 1 ? 'rgba(216,90,48,0.85)' : 'rgba(255,255,255,0.8)');
-      text(g, t, x, H - 34, k === 1 ? 14 : 20, k === 1 ? C.white : C.text, 'center', 500);
+    // 지금 눌러야 할 버튼만 주황으로 깜빡임, 할 일 없으면 "그냥 버티는 중"
+    let want = null, mid = '가운데';
+    if (ev) {
+      if (ev.type === 'jab') want = ev.side < 0 ? 2 : 0;
+      else if (ev.type === 'seat') want = ev.side < 0 ? 0 : 2;
+      else { want = 1; mid = ev.type === 'brake' ? '잡기!' : '버티기!'; }
+    } else if (s.segPhase === 'stop' && (s.seated || s.depth > 0)) { want = 1; mid = s.seated ? '일어나기' : '문 쪽으로'; }
+    const pulse = (Math.sin(now / 120) + 1) / 2;
+    if (want == null) {
+      roundRect(g, CX - 110, H - 60, 220, 40, 12, 'rgba(255,255,255,0.75)');
+      text(g, s.seated ? '앉아서 가는 중' : '손잡이 잡고 버티는 중', CX, H - 34, 14, C.text, 'center', 500);
+      return;
+    }
+    [[60, '◀'], [CX, mid], [W - 60, '▶']].forEach(([x, t], k) => {
+      const on = k === want;
+      const grow = on ? pulse * 6 : 0;
+      roundRect(g, x - 48 - grow, H - 64 - grow, 96 + grow * 2, 48 + grow * 2, 12, on ? 'rgba(216,90,48,0.95)' : 'rgba(255,255,255,0.35)');
+      text(g, t, x, H - 34, k === 1 ? 15 : 22, on ? C.white : 'rgba(44,44,44,0.5)', 'center', 500);
     });
   }
 
