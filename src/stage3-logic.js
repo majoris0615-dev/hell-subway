@@ -5,9 +5,9 @@
   else root.Stage3 = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   const CAR_LEN = 20;          // 한 칸 길이(m)
-  const RUN_SPEED = 3.0;       // 플레이어 기본 속도(m/s, 실제 플레이 시간 기준)
-  const GAME_TIME_SCALE = 2.5; // 플레이 1초 = 게임 2.5초
-  const LANE_CHANGE_SPEED = 7; // 레인 이동 속도(레인/초)
+  const RUN_SPEED = 2.2;       // 플레이어 기본 속도(m/s, 실제 플레이 시간 기준)
+  const GAME_TIME_SCALE = 2.0; // 플레이 1초 = 게임 2초
+  const LANE_CHANGE_SPEED = 5; // 레인 이동 속도(레인/초)
   const MIN_DISTANCE = 18;     // 계단 바로 앞에서 내려도 최소 이동 거리(m)
   const STAIR_STEPS = 18;      // 계단 칸 수
   const PLAYER_HALF = 0.3;
@@ -50,16 +50,16 @@
 
   // 사람 종류. label은 사건 문구에 그대로 들어감
   const TYPES = {
-    walker:   { speed: [1.2, 1.9], label: '느리게 걷는 사람' },
-    phone:    { speed: [0.6, 0.9], label: '폰 보며 걷는 사람' },
-    stopper:  { speed: [1.5, 2.0], label: '갑자기 멈추는 사람' },
-    oncoming: { speed: [-1.8, -1.3], label: '반대로 걸어오는 사람' },
-    backpack: { speed: [1.3, 1.8], label: '백팩 멘 사람' },
-    drunk:    { speed: [0.9, 1.2], label: '술 냄새 풍기는 사람' },
-    carrier:  { speed: [0.9, 1.2], label: '캐리어 끄는 사람' },
-    caller:   { speed: [1.0, 1.4], label: '큰 소리로 통화하는 사람' },
-    tourist:  { speed: [1.0, 1.3], label: '단체 방문객' },
-    shover:   { speed: [3.4, 3.8], label: '뒤에서 밀치는 사람' },
+    walker:   { speed: [0.9, 1.4], label: '느리게 걷는 사람' },
+    phone:    { speed: [0.45, 0.7], label: '폰 보며 걷는 사람' },
+    stopper:  { speed: [1.1, 1.5], label: '갑자기 멈추는 사람' },
+    oncoming: { speed: [-1.4, -1.0], label: '반대로 걸어오는 사람' },
+    backpack: { speed: [1.0, 1.35], label: '백팩 멘 사람' },
+    drunk:    { speed: [0.7, 0.9], label: '술 냄새 풍기는 사람' },
+    carrier:  { speed: [0.7, 0.9], label: '캐리어 끄는 사람' },
+    caller:   { speed: [0.75, 1.05], label: '큰 소리로 통화하는 사람' },
+    tourist:  { speed: [0.75, 1.0], label: '단체 방문객' },
+    shover:   { speed: [2.7, 3.0], label: '뒤에서 밀치는 사람' },
   };
   const WEIGHTS = [['walker', 7], ['phone', 2], ['stopper', 1.5], ['oncoming', 0.8], ['backpack', 1.0],
                    ['drunk', 0.6], ['carrier', 0.7], ['caller', 0.7], ['tourist', 0.5]];
@@ -122,7 +122,7 @@
           spots.forEach(([l, zz], k) => {
             const n = makeNpc(r, id++, 'tourist', zz, l, { group, leader: k === 0 });
             n.look.shirt = shirt;
-            n.speed = 1.15;
+            n.speed = 0.85;
             if (fromSide) n.x = l > 0 ? 3 : -3;
             s.npcs.push(n);
           });
@@ -266,7 +266,7 @@
       let v = isStopped(n) ? 0 : n.speed;
       // 계단에 가까울수록 정체
       const dist = s.meters - n.z;
-      if (v > 0 && n.type !== 'shover' && dist < 6) v = Math.min(v, 0.8 + Math.max(0, dist) * 0.15);
+      if (v > 0 && n.type !== 'shover' && dist < 6) v = Math.min(v, 0.6 + Math.max(0, dist) * 0.11);
       n.z += v * dt;
     }
 

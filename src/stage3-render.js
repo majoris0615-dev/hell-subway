@@ -425,37 +425,47 @@
 
   const INTRO = {
     alight: {
-      title: '1. 삼성역 하차',
+      title: '3. 삼성역 하차', tap: true,
       lines: ['문 앞에 타려는 사람들이 막고 있어요', '화면 아무 데나 빠르게 연타해서 내리세요', '7초 안에 못 내리면 다음 역까지 끌려감'],
     },
     run: {
-      title: '2. 계단까지 뚫고 가기',
+      title: '4. 계단까지 뚫고 가기', left: '◀ 왼쪽', right: '오른쪽 ▶',
       lines: ['왼쪽 누르면 왼쪽, 오른쪽 누르면 오른쪽으로 한 칸', '앞사람 뒤에 막히면 빈 줄로 옮기세요', '빨간 ! 는 곧 멈추는 사람, ↻ 는 백팩 회전'],
     },
     stairs: {
-      title: '3. 계단 오르기',
+      title: '5. 계단 오르기', left: '◀ 끼어들기', right: '연타',
       lines: ['오른쪽 연타로 한 칸씩, 앞사람 있으면 못 감', '왼쪽 누르면 내려오는 쪽으로 끼어들기', '빠르지만 내려오는 사람과 부딪히면 밀려남'],
     },
   };
 
-  function drawIntro(g, phase, now) {
-    const info = INTRO[phase];
+  // 구간 안내 카드 (다른 구간 그리기에서도 같이 씀)
+  function drawIntroCard(g, info, now) {
     if (!info) return;
     g.fillStyle = 'rgba(44,44,44,0.55)'; g.fillRect(0, 0, W, H);
     roundRect(g, 24, 150, W - 48, 300, 18, C.white);
     text(g, info.title, CX, 196, 22, C.text, 'center', 500);
     info.lines.forEach((l, i) => text(g, l, CX, 240 + i * 30, 14, i === 2 ? '#993C1D' : C.text));
-    // 조작 그림
     const pulse = (Math.sin(now / 150) + 1) / 2;
-    if (phase === 'alight') finger(g, CX, 350, 1, pulse);
+    if (info.tap) finger(g, CX, 350, 1, pulse);
     else {
       roundRect(g, 60, 336, 110, 44, 10, '#E6F1FB');
       roundRect(g, 190, 336, 110, 44, 10, '#E6F1FB');
-      text(g, phase === 'run' ? '◀ 왼쪽' : '◀ 끼어들기', 115, 364, 14, '#0C447C', 'center', 500);
-      text(g, phase === 'run' ? '오른쪽 ▶' : '연타', 245, 364, 14, '#0C447C', 'center', 500);
+      text(g, info.left, 115, 364, 14, '#0C447C', 'center', 500);
+      text(g, info.right, 245, 364, 14, '#0C447C', 'center', 500);
     }
     roundRect(g, 80, 398, W - 160, 38, 12, C.player);
     text(g, '눌러서 시작', CX, 423, 16, C.white, 'center', 500);
+  }
+
+  // 공통 상단 표시: 시각, 멘탈, 오른쪽 글자
+  function hud(g, clock, mental, right) {
+    roundRect(g, 10, 10, W - 20, 44, 12, C.white);
+    text(g, clockText(clock), 22, 38, 17, clock >= 9 * 3600 ? C.danger : C.text, 'left', 500);
+    text(g, '멘탈', 128, 37, 12, C.text, 'left');
+    roundRect(g, 158, 27, 80, 12, 6, '#EFEFEF');
+    const m = mental / 100;
+    roundRect(g, 158, 27, Math.max(6, 80 * m), 12, 6, m > 0.5 ? '#1D9E75' : m > 0.25 ? '#EF9F27' : C.danger);
+    text(g, right, W - 22, 38, 13, C.text, 'right', 500);
   }
 
   function draw(g, st, opts) {
@@ -465,9 +475,12 @@
     else drawClimb(g, st, opts.stairSteps);
     drawHud(g, st, opts);
     drawFlash(g, st);
-    if (opts.intro) drawIntro(g, opts.intro, now);
+    if (opts.intro) drawIntroCard(g, INTRO[opts.intro], now);
     else drawControls(g, st, now);
   }
 
-  root.Stage3Render = { draw, W, H, clockText };
+  root.Stage3Render = {
+    draw, W, H, clockText, INTRO,
+    helpers: { C, roundRect, text, quad, drawPerson, bubble, finger, drawIntroCard, drawFlash, hud, clockText },
+  };
 })(typeof self !== 'undefined' ? self : this);
