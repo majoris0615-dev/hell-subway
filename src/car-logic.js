@@ -11,16 +11,16 @@
   // 한 칸 구조(미터). x: 0=왼쪽 벽, 3.1=오른쪽 벽 / y: 0=앞, 19.5=뒤
   const CAR_W = 3.1, CAR_L = 19.5, SEAT_D = 0.45; // 서울 지하철 한 칸 19.5m x 3.12m
   const DOORS = [2.4, 7.3, 12.2, 17.1], DOOR_HALF = 0.65;
-  const KNEE = 0.12;           // 서 있는 사람은 앉은 사람 무릎 사이까지 바짝 섬
+  const KNEE = 0.32;           // 앉은 사람 무릎이 통로로 나온 길이 → 통로 약 1.5m, 3명이면 꽉 참
   const AISLE0 = SEAT_D + KNEE, AISLE1 = CAR_W - AISLE0; // 서 있을 수 있는 통로 폭 약 1.5m (3명이면 꽉 참)
-  const R = 0.19;              // 몸이 차지하는 반지름. 통로에선 창 쪽을 보고 서서 앞뒤 두께만큼만 차지 (그림은 더 크게 그려 겹쳐 보임)
+  const R = 0.24;              // 사람 반지름 (어깨 폭 약 0.48m), 그림도 같은 크기라 겹치지 않음
   const SPEED = 1.5;           // 내 이동 속도(m/s)
 
   // 8시대 외선(신림 → 삼성 방향) 승하차 경향. 내리는 비중과 타는 인원(한 칸 기준)
   // 사당·교대 환승 승차, 강남·역삼·선릉·삼성 하차가 많음 (서울시 역별 시간대별 승하차 경향을 단순화)
   const ALIGHT_W = [0, 1, 3, 1, 4, 2, 3, 6, 12, 10, 9, 8, 8];
   // 신림에서 앉아 가는 사람은 대부분 강남·역삼·선릉·삼성 직장인 → 강남 전엔 자리가 거의 안 남
-  const SEATED_W = [0, 0.2, 0.6, 0.2, 1, 0.2, 0.4, 1, 12, 10, 9, 8, 10];
+  const SEATED_W = [0, 0.02, 0.05, 0.02, 0.08, 0.02, 0.03, 0.08, 12, 10, 9, 8, 10]; // 강남 전 자리 나는 건 아주 드묾
   const BOARD_N = [0, 12, 14, 8, 27, 6, 5, 21, 22, 12, 14, 0];
   const DOOR_SIDE = ['R', 'L', 'L', 'R', 'R', 'L', 'R', 'L', 'R', 'L', 'R', 'R']; // 역마다 열리는 쪽 (삼성: 오른쪽)
 
@@ -98,7 +98,7 @@
     const v = r();
     if (state === 'stand') {
       if (v < 0.06) { n.villain = 'backpack'; n.r = 0.3; }
-      else if (v < 0.1) n.villain = 'caller';
+      else if (v < 0.075) n.villain = 'caller';
     }
     return n;
   }
@@ -127,13 +127,21 @@
       s.bodies.push(n);
     }
     // 서 있는 사람 (신림 출발 시 약 110%)
-    let placed = 0, guard = 0;
-    while (placed < START_STAND && guard++ < 6000) {
-      const x = AISLE0 + R + s.rand() * (AISLE1 - AISLE0 - 2 * R);
-      const y = 0.4 + s.rand() * (CAR_L - 0.8);
-      if (Math.hypot(x - s.player.x, y - s.player.y) < 0.6) continue;
-      if (s.bodies.some((b) => b.state !== 'seat' && Math.hypot(b.x - x, b.y - y) < 0.34)) continue;
-      s.bodies.push(makeNpc(s, x, y, 0, 'stand'));
+    // 빽빽하게 채울 자리 후보(벌집 모양 격자)를 섞어서 채움
+    const spots = [];
+    let row = 0;
+    for (let y = R + 0.02; y < CAR_L - R; y += R * 1.75, row++) {
+      const full = inDoorZone(y, -R) >= 0;
+      const x0 = full ? R : AISLE0 + R, x1 = full ? CAR_W - R : AISLE1 - R;
+      for (let x = x0 + (row % 2 ? R : 0); x <= x1 + 0.001; x += R * 2.02) spots.push({ x, y });
+    }
+    for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(s.rand() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
+    s.capacity = spots.length;
+    let placed = 0;
+    for (const q of spots) {
+      if (placed >= START_STAND) break;
+      if (Math.hypot(q.x - s.player.x, q.y - s.player.y) < R * 2.1) continue;
+      s.bodies.push(makeNpc(s, q.x, q.y, 0, 'stand'));
       placed++;
     }
     // 문 앞 버티는 사람 하나: 탄 문 옆 문에
@@ -141,6 +149,10 @@
     const blocker = makeNpc(s, CAR_W - SEAT_D - 0.3, bd, 0, 'stand');
     blocker.villain = 'blocker'; blocker.dest = BEYOND; blocker.mass = 4;
     s.bodies.push(blocker);
+    const lean = makeNpc(s, s.player.x - 0.5, s.player.y + 0.1, 0, 'stand');
+    lean.villain = 'leaner'; lean.dest = 8 + Math.floor(s.rand() * 3); lean.mass = 1.6;
+    s.bodies.push(lean);
+    s.jostleT = 2 + s.rand() * 2; s.spot = { x: s.player.x, y: s.player.y };
     return s;
   }
 
@@ -216,6 +228,7 @@
       const f = seatFront(b.seatTarget);
       return toward(b, f.x, f.y, b.dasher ? 2.4 : 1.0, 8);
     }
+    if (b.villain === 'leaner' && s.player.state === 'stand' && Math.floor((s.time + b.id) / 6) % 2 === 0) return toward(b, s.player.x - 0.3, s.player.y, 0.7, 4); // 나한테 기대옴
     return toward(b, b.anchor.x, b.anchor.y, 0.5, 3);
   }
   function toward(b, tx, ty, sp, k) {
@@ -247,6 +260,16 @@
     const pushing = !!input.push && p.state === 'stand';
     p.mass = pushing ? 3.2 : 0.9;
     const movers = s.bodies.filter((b) => b.state !== 'seat');
+    const openNow = doorsOpen(s);
+    for (const b of movers) {
+      if (b.kind === 'npc' && b.state === 'stand' && !b.villain) b.mass = openNow && inDoorZone(b.y, 0) >= 0 ? 1.6 : 1;
+    }
+    // 2호선 곡선 구간: 달리는 중 다 같이 좌우로 쏠림
+    const sway = s.segPhase === 'move' ? Math.sin(s.time * 0.9) * 0.9 : 0;
+    for (const b of movers) {
+      if (b === p) { if (!pushing) p.x += sway * 0.25 * dt; }
+      else b.vx += sway * dt;
+    }
     for (const b of movers) {
       const d = desired(s, b, input);
       const k = Math.min(1, d.k * dt);
@@ -261,7 +284,7 @@
     }
     // 겹침 풀기 (격자)
     let pressure = 0;
-    for (let it = 0; it < 2; it++) {
+    for (let it = 0; it < 6; it++) {
       const grid = new Map();
       const key = (cx, cy) => cx * 1000 + cy;
       for (const b of movers) {
@@ -288,6 +311,7 @@
               pressure += ov;
               const o = a === p ? b : a;
               if (pushing && ov > 0.04 && !s.pushedIds.has(o.id)) { s.pushedIds.add(o.id); s.pushCount++; }
+              if (o.villain === 'leaner' && it === 0) { loseMental(s, 0.35 * dt); o.lean = (o.lean || 0) + dt; if (o.lean > 1.5) addEvent(s, 'aura', '몸을 계속 기대오는 사람', 5, 'leaner'); }
               if (o.villain === 'backpack' && o.r > 0.36) addEvent(s, 'hit', '백팩 메고 도는 사람 가방에 계속 치임', 4, 'backpack');
               if (o.villain === 'blocker' && s.arrived === STATIONS.length - 1) addEvent(s, 'stuck', '내리는데 문 앞에서 안 비켜주는 사람', 5, 'blocker');
             }
@@ -297,6 +321,40 @@
       for (const b of movers) clampBody(s, b);
     }
     s.pressure = pressure;
+  }
+
+  // 통화하는 사람은 7초 통화, 7초 쉼
+  function talking(s, b) { return Math.floor((s.time + b.id * 1.7) / 7) % 2 === 0; }
+
+  // ───── 서 있을 때: 옆 사람이 툭 밀어냄, 밀려서 내 자리를 뺏김 ─────
+  function jostle(s, dt, input) {
+    const p = s.player;
+    if (p.state !== 'stand') { s.spot = { x: p.x, y: p.y }; return; }
+    s.jostleT -= dt;
+    if (s.jostleT <= 0) {
+      s.jostleT = 1.8 + s.rand() * 2.2;
+      const near = s.bodies.filter((b) => b.kind === 'npc' && b.state === 'stand' && Math.hypot(b.x - p.x, b.y - p.y) < 0.6);
+      if (near.length) {
+        const o = near[Math.floor(s.rand() * near.length)];
+        const d = Math.hypot(p.x - o.x, p.y - o.y) || 1;
+        if (input.push) say(s, 'info', '버팀', 0.5);
+        else {
+          p.x += ((p.x - o.x) / d) * 0.3; p.y += ((p.y - o.y) / d) * 0.3; // 한 번에 30cm 밀려남
+          loseMental(s, 0.5);
+          say(s, 'hit', ['옆 사람이 어깨로 밀어냄', '뒤에서 툭 밂', '가방으로 밀어냄'][Math.floor(s.rand() * 3)], 0.7);
+        }
+      }
+    }
+    const j = input.joy || { x: 0, y: 0 };
+    if (Math.hypot(j.x, j.y) > 0.2) { s.spot = { x: p.x, y: p.y }; return; } // 내가 움직이면 그 자리가 내 자리
+    const d = Math.hypot(p.x - s.spot.x, p.y - s.spot.y);
+    if (d > 1.1) {
+      loseMental(s, 1);
+      const st = STATIONS[s.arrived];
+      if (!s.logged.displaced) addEvent(s, 'stuck', `${st}에서 사람들에 밀려 원래 서 있던 자리를 뺏김`, 4, 'displaced');
+      else say(s, 'stuck', '자리 밀림', 0.8);
+      s.spot = { x: p.x, y: p.y };
+    }
   }
 
   // ───── 자리 ─────
@@ -394,13 +452,16 @@
       }
     } else {
       // 탈 사람: 승강장에서 문으로
+      const inside = s.bodies.filter((b) => b.state !== 'seat' && b.x >= 0 && b.x <= CAR_W).length;
       for (const q of s.boardQueue) {
         if (q.done || s.segT < q.at) continue;
         q.done = true;
+        if (inside >= s.capacity - 4) { s.leftBehind = (s.leftBehind || 0) + 1; continue; } // 꽉 차서 못 탐
         const d = DOORS[q.door];
         const sx = side(s) === 'L' ? -0.7 - s.rand() * 0.5 : CAR_W + 0.7 + s.rand() * 0.5;
         const n = makeNpc(s, sx, d + (s.rand() - 0.5) * 0.8, s.arrived, 'board');
         n.mass = s.arrived === 4 || s.arrived === 7 ? 2.8 : 2; // 사당·교대는 더 세게 밀고 들어옴
+        if (s.rand() < 0.04) { n.villain = 'leaner'; n.dest = Math.max(n.dest, 8); }
         n.anchor = { x: AISLE0 + 0.25 + s.rand() * (AISLE1 - AISLE0 - 0.5), y: Math.max(0.5, Math.min(CAR_L - 0.5, d + (s.rand() - 0.5) * 3.5)) };
         n.boardT = 0;
         s.bodies.push(n);
@@ -444,14 +505,16 @@
     }
 
     physics(s, dt, input);
+    jostle(s, dt, input);
     seats(s, dt, input);
 
     // 멘탈: 꽉 끼면 줄고, 앉아 있으면 회복, 큰 소리 통화 옆이면 줄고, 밀면 조금 줄어듦
     if (p.state === 'seat') { s.mental = Math.min(100, s.mental + 1.0 * dt); s.seatTime = (s.seatTime || 0) + dt; }
-    else loseMental(s, Math.min(1.2, s.pressure * 3) * dt + (input.push ? 0.3 * dt : 0));
-    for (const b of s.bodies) {
-      if (b.villain === 'caller' && Math.hypot(b.x - p.x, b.y - p.y) < 1.6) {
-        loseMental(s, 1.5 * dt);
+    else loseMental(s, Math.min(0.55, s.pressure * 2) * dt + (input.push ? 0.2 * dt : 0));
+    const caller = s.bodies.find((b) => b.villain === 'caller' && talking(s, b) && Math.hypot(b.x - p.x, b.y - p.y) < 1.3);
+    for (const b of caller ? [caller] : []) {
+      {
+        loseMental(s, 0.7 * dt);
         b.near = (b.near || 0) + dt;
         if (b.near > 1.5) addEvent(s, 'aura', '바로 옆에서 큰 소리로 통화하는 사람', 4, 'caller');
       }
@@ -474,6 +537,6 @@
 
   return {
     create, step, result, STATIONS, DOORS, DOOR_HALF, CAR_W, CAR_L, SEAT_D, KNEE, R, DOOR_SIDE,
-    doorsOpen, nearestDoor, stopLen, MOVE_T, GAME_TIME_SCALE: 1,
+    doorsOpen, nearestDoor, stopLen, talking, MOVE_T, GAME_TIME_SCALE: 1,
   };
 });

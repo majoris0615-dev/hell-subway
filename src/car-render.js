@@ -28,7 +28,7 @@
 
   function person(g, x, y, sc, look, opt) {
     opt = opt || {};
-    const r = 0.26 * PX * sc; // 실제 몸보다 크게 그려 꽉 낀 느낌
+    const r = 0.24 * PX * sc; // 물리 크기와 같음
     if (opt.backpack) roundRect(g, x - r * 0.8, y + r * 0.3, r * 1.6, r * 1.1, r * 0.3, '#633806');
     g.beginPath(); g.ellipse(x, y, r * 1.15, r * 0.75, 0, 0, Math.PI * 2);
     g.fillStyle = look.shirt; g.fill();
@@ -120,7 +120,8 @@
         g.fillStyle = '#444441'; g.fillRect(dir > 0 ? x : x - legs * PX, y - 5, legs * PX, 10);
       }
       person(g, x, y, b.state === 'seat' ? 0.95 : 1, b.look, { backpack: b.villain === 'backpack', outfit: b.outfit, ring: b.villain === 'blocker' && Math.hypot(b.x - p.x, b.y - p.y) < 1.5 ? C.danger : null });
-      if (b.villain === 'caller') tag(g, x, y - 20, '여보세요!!', '#3B6D11');
+      if (b.villain === 'caller' && CarL.talking(s, b)) tag(g, x, y - 20, '여보세요!!', '#3B6D11');
+      if (b.villain === 'leaner' && Math.hypot(b.x - p.x, b.y - p.y) < 0.6) tag(g, x, y - 20, '기댐', '#993556');
       if (b.dasher && b.seatTarget) tag(g, x, y - 20, '자리다!', C.danger);
       const c = clue(s, b);
       if (c) tag(g, x + (b.seat.side < 0 ? 20 : -20), y - 14, c[0], c[1]);
