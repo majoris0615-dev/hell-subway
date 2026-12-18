@@ -29,12 +29,13 @@ const bots = {
     const p = s.player;
     const goal = Car.DOORS.map((d, i) => ({ d, i })).filter((o) => STAIRS.includes(`${s.car}-${o.i + 1}`));
     if (s.arrived >= 10) {
-      if (p.state === 'seat') return { push: true };
+      if (p.state === 'seat') return { sit: true };
       const g = goal.length ? goal.reduce((a, b) => (Math.abs(a.d - p.y) < Math.abs(b.d - p.y) ? a : b)).d : Car.DOORS[Car.nearestDoor(p.y)];
       if (s.arrived === 11 && Car.doorsOpen(s)) return { joy: toward(p, Car.CAR_W + 1, g), push: true };
       return { joy: toward(p, Car.CAR_W - 0.5, g), push: true };
     }
     if (p.state === 'seat') return {};
+    if (s.canSit) return { sit: true };
     const free = s.seats.filter((x) => !x.who).sort((a, b) => Math.hypot(a.y - p.y, a.x - p.x) - Math.hypot(b.y - p.y, b.x - p.x))[0];
     if (free && Math.abs(free.y - p.y) < 3) {
       const fx = free.side < 0 ? 0.77 : Car.CAR_W - 0.77;

@@ -9,19 +9,24 @@
   const BEYOND = 12; // 종합운동장 이후까지 가는 사람
 
   // 한 칸 구조(미터). x: 0=왼쪽 벽, 3.1=오른쪽 벽 / y: 0=앞, 19.5=뒤
-  const CAR_W = 3.1, CAR_L = 19.5, SEAT_D = 0.5;
+  const CAR_W = 3.1, CAR_L = 19.5, SEAT_D = 0.45; // 서울 지하철 한 칸 19.5m x 3.12m
   const DOORS = [2.4, 7.3, 12.2, 17.1], DOOR_HALF = 0.65;
-  const KNEE = 0.32;           // 앉은 사람 무릎이 통로로 나온 길이
+  const KNEE = 0.12;           // 서 있는 사람은 앉은 사람 무릎 사이까지 바짝 섬
   const AISLE0 = SEAT_D + KNEE, AISLE1 = CAR_W - AISLE0; // 서 있을 수 있는 통로 폭 약 1.5m (3명이면 꽉 참)
-  const R = 0.24;              // 사람 반지름 (어깨 폭 약 0.48m)
+  const R = 0.19;              // 몸이 차지하는 반지름. 통로에선 창 쪽을 보고 서서 앞뒤 두께만큼만 차지 (그림은 더 크게 그려 겹쳐 보임)
   const SPEED = 1.5;           // 내 이동 속도(m/s)
 
   // 8시대 외선(신림 → 삼성 방향) 승하차 경향. 내리는 비중과 타는 인원(한 칸 기준)
   // 사당·교대 환승 승차, 강남·역삼·선릉·삼성 하차가 많음 (서울시 역별 시간대별 승하차 경향을 단순화)
   const ALIGHT_W = [0, 1, 3, 1, 4, 2, 3, 6, 12, 10, 9, 8, 8];
-  const BOARD_N = [0, 12, 14, 8, 27, 6, 5, 21, 12, 5, 5, 0];
+  // 신림에서 앉아 가는 사람은 대부분 강남·역삼·선릉·삼성 직장인 → 강남 전엔 자리가 거의 안 남
+  const SEATED_W = [0, 0.2, 0.6, 0.2, 1, 0.2, 0.4, 1, 12, 10, 9, 8, 10];
+  const BOARD_N = [0, 12, 14, 8, 27, 6, 5, 21, 22, 12, 14, 0];
   const DOOR_SIDE = ['R', 'L', 'L', 'R', 'R', 'L', 'R', 'L', 'R', 'L', 'R', 'R']; // 역마다 열리는 쪽 (삼성: 오른쪽)
 
+  // 서울시 자료: 100% = 칸당 160명, 150% = 240명(문마다 8명, 가운데 2줄), 200% = 문마다 10명, 가운데 3줄
+  // 2호선 사당→방배 8시대 144.6% ≈ 231명. 신림 출발 약 125%(200명) → 사당 이후 약 150% → 강남부터 빠짐
+  const START_STAND = 145;
   const MOVE_T = 3.2;          // 역 사이(실제 초)
   const STOP_T = 4.6;          // 정차(실제 초), 마지막 1초는 닫힘 경고
   const STOP_T_LAST = 6.5;     // 삼성 정차
@@ -65,24 +70,25 @@
   // 앉은 자리 바로 앞 서 있는 위치
   function seatFront(seat) { return { x: seat.side < 0 ? AISLE0 + R + 0.02 : AISLE1 - R - 0.02, y: seat.y }; }
 
-  function pickDest(s, from) {
+  function pickDest(s, from, seated) {
+    const Wt = seated ? SEATED_W : ALIGHT_W;
     let total = 0;
-    for (let j = from + 1; j <= BEYOND; j++) total += ALIGHT_W[j];
+    for (let j = from + 1; j <= BEYOND; j++) total += Wt[j];
     let r = s.rand() * total;
-    for (let j = from + 1; j <= BEYOND; j++) { r -= ALIGHT_W[j]; if (r <= 0) return j; }
+    for (let j = from + 1; j <= BEYOND; j++) { r -= Wt[j]; if (r <= 0) return j; }
     return BEYOND;
   }
 
   function makeNpc(s, x, y, from, state) {
     const r = s.rand;
-    const dest = pickDest(s, from);
+    const dest = pickDest(s, from, state === 'seat');
     const n = {
       id: s.nextId++, kind: 'npc', x, y, vx: 0, vy: 0, r: R, mass: 1, state,
       anchor: { x, y }, dest, seat: null, boardT: 0,
       look: { shirt: SHIRT[Math.floor(r() * SHIRT.length)], hair: HAIR[Math.floor(r() * HAIR.length)] },
-      showsBag: r() < 0.8,          // 내리기 전에 가방 챙기는 사람
+      showsBag: r() < 0.55,          // 내리기 전에 가방 챙기는 사람
       showsMap: r() < 0.4,          // 두 역 전에 노선도 보는 사람
-      fakeBag: r() < 0.07,          // 가방만 챙기고 안 내리는 사람
+      fakeBag: r() < 0.15,          // 가방만 챙기고 안 내리는 사람
       sleeper: dest >= BEYOND - 1 && r() < 0.5,
       villain: null,
     };
@@ -122,11 +128,11 @@
     }
     // 서 있는 사람 (신림 출발 시 약 110%)
     let placed = 0, guard = 0;
-    while (placed < 50 && guard++ < 3000) {
+    while (placed < START_STAND && guard++ < 6000) {
       const x = AISLE0 + R + s.rand() * (AISLE1 - AISLE0 - 2 * R);
       const y = 0.4 + s.rand() * (CAR_L - 0.8);
       if (Math.hypot(x - s.player.x, y - s.player.y) < 0.6) continue;
-      if (s.bodies.some((b) => b.state !== 'seat' && Math.hypot(b.x - x, b.y - y) < 0.4)) continue;
+      if (s.bodies.some((b) => b.state !== 'seat' && Math.hypot(b.x - x, b.y - y) < 0.34)) continue;
       s.bodies.push(makeNpc(s, x, y, 0, 'stand'));
       placed++;
     }
@@ -160,7 +166,7 @@
       b.state = 'alight'; b.mass = 2.2;
     }
     const n = BOARD_N[st] || 0;
-    for (let k = 0; k < n; k++) s.boardQueue.push({ at: 0.9 + (k / Math.max(1, n)) * 2.2 + s.rand() * 0.3, door: Math.floor(s.rand() * 4) });
+    for (let k = 0; k < n; k++) s.boardQueue.push({ at: 0.8 + (k / Math.max(1, n)) * 2.8 + s.rand() * 0.3, door: Math.floor(s.rand() * 4) });
     // 가방만 챙기고 안 내린 사람 앞에서 기다렸으면
     const f = s.player.frontOf;
     if (f && f.fakeBag && f.seat && s.player.frontT > 1.2 && f.dest !== st) addEvent(s, 'stuck', '가방만 챙기고 안 내리는 사람 앞에서 기다림', 4, 'fakebag');
@@ -169,17 +175,22 @@
   function freeSeat(s, seat) {
     seat.who = null; seat.freeAt = s.time;
     // 근처 서 있는 사람이 노림. 가끔 멀리서 대시하는 사람
-    let best = null, bestD = 1.3;
+    const sf = seatFront(seat);
+    let best = null, bestD = 1.4;
     for (const b of s.bodies) {
       if (b.kind !== 'npc' || b.state !== 'stand' || b.villain === 'blocker' || b.seatTarget) continue;
-      const d = Math.hypot(b.x - seat.x, b.y - seat.y);
+      if (b.dest - s.arrived < 3) continue; // 한두 정거장 가는 사람은 안 앉음
+      const d = Math.hypot(b.x - sf.x, b.y - sf.y);
       if (d < bestD) { best = b; bestD = d; }
     }
-    if (s.rand() < 0.25) {
+    if (s.rand() < 0.35) {
       const far = s.bodies.find((b) => b.kind === 'npc' && b.state === 'stand' && !b.villain && !b.seatTarget && Math.hypot(b.x - seat.x, b.y - seat.y) < 4 && Math.hypot(b.x - seat.x, b.y - seat.y) > 1.3);
       if (far) { far.dasher = true; best = far; }
     }
-    if (best) { best.seatTarget = seat; best.claimAt = s.time + (best.dasher ? 0.25 : 0.7 + s.rand() * 0.6); }
+    if (best) {
+      best.seatTarget = seat;
+      best.claimAt = s.time + (best.dasher ? 0.2 : bestD < 0.5 ? 0.15 + s.rand() * 0.25 : 0.5 + s.rand() * 0.4);
+    }
   }
 
   function sit(s, b, seat) {
@@ -292,10 +303,9 @@
   function seats(s, dt, input) {
     const p = s.player;
     // 내가 앉아 있으면: 밀기 버튼이나 자리 밖으로 조이스틱 → 일어남
+    s.canSit = null;
     if (p.state === 'seat') {
-      const j = input.joy || { x: 0, y: 0 };
-      const away = p.seat.side < 0 ? j.x > 0.6 : j.x < -0.6;
-      if (input.push || away) {
+      if (input.sit) {
         const seat = p.seat, f = seatFront(seat);
         p.state = 'stand'; p.seat = null; p.x = f.x + (seat.side < 0 ? 0.25 : -0.25); p.y = f.y;
         p.noSit = seat; p.noSitUntil = s.time + 1.5;
@@ -314,25 +324,25 @@
     }
     if (front && front === p.frontOf) p.frontT += dt; else { p.frontOf = front; p.frontT = 0; }
 
-    // 빈자리 앞에 0.25초 있으면 앉음
-    let target = null;
+    // 빈자리 바로 앞(0.55m 안)에 있으면 앉기 버튼이 뜸
+    let target = null, td = 0.55;
     for (const seat of s.seats) {
       if (seat.who) continue;
       const f = seatFront(seat);
-      if (seat === p.noSit && (s.time < p.noSitUntil || Math.hypot(p.x - f.x, p.y - f.y) < 0.6)) continue; // 방금 일어난 자리
-      if (Math.hypot(p.x - f.x, p.y - f.y) < 0.32) { target = seat; break; }
+      if (seat === p.noSit && s.time < p.noSitUntil) continue; // 방금 일어난 자리
+      const d = Math.hypot(p.x - f.x, p.y - f.y);
+      if (d < td) { target = seat; td = d; }
     }
-    if (target) {
-      p.dwell += dt;
-      if (p.dwell > 0.25) {
-        const quick = s.time - (target.freeAt || 0) < 2.5;
-        sit(s, p, target);
-        p.dwell = 0;
-        if (target.prio) addEvent(s, 'hit', '노약자석에 앉았다가 눈총 받음', 3, 'prio');
-        else if (quick) { s.predictHits++; addEvent(s, 'info', `${STATIONS[s.arrived]}에서 빈자리 차지!`, 0); }
-        else say(s, 'info', '앉았다');
-      }
-    } else p.dwell = 0;
+    s.canSit = target;
+    if (target && input.sit) {
+      const quick = s.time - (target.freeAt || 0) < 2.5;
+      for (const b of s.bodies) if (b.seatTarget === target) { b.seatTarget = null; b.dasher = false; }
+      sit(s, p, target);
+      s.canSit = null;
+      if (target.prio) addEvent(s, 'hit', '노약자석에 앉았다가 눈총 받음', 3, 'prio');
+      else if (quick) { s.predictHits++; addEvent(s, 'info', `${STATIONS[s.arrived]}에서 빈자리 차지!`, 0); }
+      else say(s, 'info', '앉았다');
+    }
 
     // 노리던 사람이 자리에 닿으면 앉음
     for (const b of s.bodies) {

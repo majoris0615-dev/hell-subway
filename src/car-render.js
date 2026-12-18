@@ -7,11 +7,12 @@
   const VY0 = 128;             // 화면에서 열차가 보이기 시작하는 y
   const JOY = { x: 78, y: H - 92, r: 46 };
   const BTN = { x: W - 74, y: H - 92, r: 40 };
+  const SIT = { x: W - 74, y: H - 190, r: 36 };
 
   const INTRO = {
     ride: {
       title: '차내: 신림 → 삼성 11정거장', left: '◀ 조이스틱', right: '밀기 ▶',
-      lines: ['왼쪽 아래를 끌면 이동, 오른쪽 버튼 누르는 동안 밀고 버팀', '가방 챙기는 사람 앞에 서 있다가 빈자리에 앉기', '삼성에선 오른쪽 문으로, 초록 별 문이 계단과 가까움'],
+      lines: ['왼쪽 아래를 끌면 이동, 밀기 버튼 누르는 동안 밀고 버팀', '자리는 거의 안 남. 가방 챙기는 사람 바로 앞에서 대기', '빈자리 나면 앉기 버튼이 뜸, 늦으면 옆 사람이 앉음'],
     },
   };
 
@@ -27,7 +28,7 @@
 
   function person(g, x, y, sc, look, opt) {
     opt = opt || {};
-    const r = 0.24 * PX * sc;
+    const r = 0.26 * PX * sc; // 실제 몸보다 크게 그려 꽉 낀 느낌
     if (opt.backpack) roundRect(g, x - r * 0.8, y + r * 0.3, r * 1.6, r * 1.1, r * 0.3, '#633806');
     g.beginPath(); g.ellipse(x, y, r * 1.15, r * 0.75, 0, 0, Math.PI * 2);
     g.fillStyle = look.shirt; g.fill();
@@ -171,8 +172,15 @@
     g.beginPath(); g.arc(jx + j.x * JOY.r * 0.6, jy + j.y * JOY.r * 0.6, 20, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,0.85)'; g.fill();
     g.beginPath(); g.arc(BTN.x, BTN.y, BTN.r + (opts.push ? 4 : 0), 0, Math.PI * 2);
     g.fillStyle = opts.push ? 'rgba(216,90,48,0.95)' : 'rgba(216,90,48,0.6)'; g.fill();
-    text(g, p.state === 'seat' ? '일어나기' : '밀기', BTN.x, BTN.y + 6, p.state === 'seat' ? 14 : 17, C.white, 'center', 500);
+    text(g, '밀기', BTN.x, BTN.y + 6, 17, C.white, 'center', 500);
+    // 앉기 버튼: 빈자리 바로 앞이거나 앉아 있을 때만
+    if (s.canSit || p.state === 'seat') {
+      const pulse = s.canSit ? (Math.sin(now / 90) + 1) * 3 : 0;
+      g.beginPath(); g.arc(SIT.x, SIT.y, SIT.r + pulse, 0, Math.PI * 2);
+      g.fillStyle = s.canSit ? 'rgba(59,109,17,0.95)' : 'rgba(255,255,255,0.85)'; g.fill();
+      text(g, s.canSit ? '앉기!' : '일어나기', SIT.x, SIT.y + 5, s.canSit ? 17 : 13, s.canSit ? C.white : C.text, 'center', 500);
+    }
   }
 
-  root.CarRender = { draw, INTRO, JOY, BTN };
+  root.CarRender = { draw, INTRO, JOY, BTN, SIT };
 })(typeof self !== 'undefined' ? self : this);

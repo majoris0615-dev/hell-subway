@@ -37,7 +37,7 @@
   ];
 
   let acc = null, idx = 0, state = null, running = false, last = 0;
-  let pendingMove = 0, pendingTaps = 0, hold = 0;
+  let pendingMove = 0, pendingTaps = 0, hold = 0, pendingSit = 0;
   const seenIntro = new Set();
   let intro = null;
 
@@ -108,7 +108,8 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (!intro) {
-      f.logic().step(state, dt, { move: pendingMove, tap: pendingTaps > 0, hold, joy: joyVec(), push: pushHeld() });
+      f.logic().step(state, dt, { move: pendingMove, tap: pendingTaps > 0, hold, joy: joyVec(), push: pushHeld(), sit: pendingSit > 0 });
+      pendingSit = 0;
       if (pendingTaps > 0) pendingTaps--;
     }
     pendingMove = 0;
@@ -160,6 +161,8 @@
     if (mode === 'joy') {
       const q = toLogical(e);
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* 일부 브라우저 */ }
+      const SB = window.CarRender.SIT;
+      if (q.x >= R3.W * 0.55 && Math.hypot(q.x - SB.x, q.y - SB.y) < SB.r + 12 && (state.canSit || state.player.state === 'seat')) { pendingSit = 1; return; }
       if (q.x < R3.W * 0.55 && joy.id == null) { joy.id = e.pointerId; joy.origin = q; joy.v = { x: 0, y: 0 }; }
       else joy.pushId = e.pointerId;
       return;
@@ -195,7 +198,7 @@
     if (!running) return;
     if (intro) { if (e.key === ' ' || e.key === 'Enter') closeIntro(); return; }
     const mode = FLOW[idx].input;
-    if (mode === 'joy') { keys[e.key] = true; e.preventDefault(); return; }
+    if (mode === 'joy') { if (e.key === 'z' || e.key === 'Enter') pendingSit = 1; keys[e.key] = true; e.preventDefault(); return; }
     if (mode === 'hold') { if (e.key === 'ArrowLeft') hold = -1; else if (e.key === 'ArrowRight') hold = 1; return; }
     if (mode === 'tap') { if (e.key === ' ' || e.key === 'ArrowUp') pendingTaps++; return; }
     if (mode === 'zones') { if (e.key === 'ArrowLeft') pendingMove = -1; else if (e.key === 'ArrowRight') pendingMove = 1; else if (e.key === ' ' || e.key === 'ArrowUp') pendingTaps++; return; }
