@@ -159,6 +159,7 @@
       refuseUntil: 0, pushGauge: 0, pushCount: 0, squeeze: null,
       events: [], flash: null,
     };
+    if (ctx.skipAlight) { s.phase = 'run'; s.alightEnd = 0; } // 차내에서 이미 내림
     // 계단 앞 깔때기: 바깥 레인은 난간
     s.walls.push({ kind: 'rail', x0: -2.5, x1: -1.5, z0: meters - FUNNEL, z1: meters + 3 });
     s.walls.push({ kind: 'rail', x0: 1.5, x1: 2.5, z0: meters - FUNNEL, z1: meters + 3 });

@@ -4,13 +4,13 @@ const stations = require('../src/data/stations.js');
 global.SUBWAY_STATIONS = stations;
 const Stage1 = require('../src/stage1-logic.js');
 const Stage2 = require('../src/stage2-logic.js');
-const Ride = require('../src/ride-logic.js');
+const Car = require('../src/car-logic.js');
 const Stage3 = require('../src/stage3-logic.js');
-Object.assign(global, { Stage1, Stage2, Ride, Stage3 });
+Object.assign(global, { Stage1, Stage2, Car, Stage3 });
 require('../src/stage3-render.js');
 require('../src/stage1-render.js');
 require('../src/stage2-render.js');
-require('../src/ride-render.js');
+require('../src/car-render.js');
 const fake = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (k === 'measureText' ? () => ({ width: 50 }) : () => {})), set: (t, k, v) => { t[k] = v; return true; } });
 
 const SILLIM = stations['2호선|신림|봉천'];
@@ -47,23 +47,18 @@ function play(seed, p) {
   });
   clock += b.r.gameSec; mental = b.r.mental;
   // 3. 차내
-  let rt = 0;
-  const c = run(Ride, RideRender, Ride.create({ seed: seed + 2, clockSec: clock, mental }), (s) => {
-    rt -= dt;
-    const ev = s.ev && s.ev.live && !s.ev.done ? s.ev : null;
-    if (!ev || rt > 0 || !p.ride) {
-      if (!ev && p.ride && s.segPhase === 'stop' && rt <= 0 && (s.seated ? s.arrived >= 9 : s.depth > 0)) { rt = 1 / p.tapRate; return { tap: true }; }
-      return {};
-    }
-    rt = Math.max(0.12, 1 / p.tapRate);
-    if (ev.type === 'jab') return { move: -ev.side };
-    if (ev.type === 'seat') return p.sit ? { move: ev.side } : {};
-    return { tap: true };
+  const c = run(Car, CarRender, Car.create({ seed: seed + 2, doorNo, clockSec: clock, mental }), (s) => {
+    const pl = s.player;
+    if (!p.ride) return {};
+    if (s.arrived === 11) { const ex = Car.CAR_W + 1 - pl.x, ey = Car.DOORS[Car.nearestDoor(pl.y)] - pl.y, ed = Math.hypot(ex, ey); return { joy: { x: ex / ed, y: ey / ed }, push: true }; }
+    const tx = Car.CAR_W - 0.35, ty = Car.DOORS[Car.nearestDoor(pl.y)] + 0.55; // 문 옆 기둥 쪽에 붙어 버팀
+    const dx = tx - pl.x, dy = ty - pl.y, d = Math.hypot(dx, dy);
+    return { joy: d < 0.08 ? { x: 0, y: 0 } : { x: dx / d, y: dy / d }, push: p.push && Car.doorsOpen(s) };
   });
   clock += c.r.gameSec; mental = c.r.mental;
   // 4. 삼성
   let tc3 = 0, mc = 0;
-  const s3 = Stage3.create({ stationData: SAMSEONG, doorNo, crowd: 1.45, seed: seed + 3, clockSec: clock, mental, rideDepth: c.r.carry.rideDepth });
+  const s3 = Stage3.create({ stationData: SAMSEONG, doorNo: c.r.carry.exitDoorNo, crowd: 1.45, seed: seed + 3, clockSec: clock, mental, skipAlight: true });
   const d = run(Stage3, Stage3Render, s3, (s) => {
     const input = {};
     tc3 -= dt; mc -= dt;
@@ -81,7 +76,7 @@ function play(seed, p) {
   clock += d.r.gameSec; mental = d.r.mental;
   const arrive = clock + 60;
   return {
-    doorNo, queueLen, attempts: b.r.carry.attempts, meters: d.r.meters, push: c.r.carry.ridePush + d.r.pushCount, depth: c.r.carry.rideDepth, seated: c.r.carry.seatedRide,
+    doorNo, queueLen, attempts: b.r.carry.attempts, meters: d.r.meters, push: c.r.carry.ridePush + d.r.pushCount, depth: c.r.carry.exitDoorNo, seated: c.r.carry.seatedRide,
     real: [a.real, b.real, c.real, d.real].map((x) => x.toFixed(0)).join('+'),
     arrive, late: arrive > 9 * 3600, mental,
     done: a.done && b.done && c.done && d.done,
@@ -105,6 +100,6 @@ for (const [name, p] of Object.entries(profiles)) {
   console.log(`\n[${name}]`);
   for (const seed of [11, 22, 33, 44]) {
     const r = play(seed, p);
-    console.log(`문 ${r.doorNo} 줄 ${String(r.queueLen).padStart(2)} | 열차 ${r.attempts}번째 | 계단 ${r.meters}m | 실제 ${r.real}초 | 도착 ${hh(r.arrive)} ${r.late ? '지각' : '정시'} | 멘탈 ${r.mental} | 문까지 ${r.depth}${r.seated ? '(앉음)' : ''} 밀침 ${r.push} | 사건 ${r.events} | 완료 ${r.done}`);
+    console.log(`문 ${r.doorNo} 줄 ${String(r.queueLen).padStart(2)} | 열차 ${r.attempts}번째 | 계단 ${r.meters}m | 실제 ${r.real}초 | 도착 ${hh(r.arrive)} ${r.late ? '지각' : '정시'} | 멘탈 ${r.mental} | 내린 문 ${r.depth}${r.seated ? '(앉음)' : ''} 밀침 ${r.push} | 사건 ${r.events} | 완료 ${r.done}`);
   }
 }
