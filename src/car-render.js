@@ -27,7 +27,7 @@
 
   function person(g, x, y, sc, look, opt) {
     opt = opt || {};
-    const r = 0.22 * PX * sc;
+    const r = 0.24 * PX * sc;
     if (opt.backpack) roundRect(g, x - r * 0.8, y + r * 0.3, r * 1.6, r * 1.1, r * 0.3, '#633806');
     g.beginPath(); g.ellipse(x, y, r * 1.15, r * 0.75, 0, 0, Math.PI * 2);
     g.fillStyle = look.shirt; g.fill();
@@ -115,7 +115,7 @@
       if (b.state === 'seat') {
         // 무릎이 통로 쪽으로
         const dir = b.seat.side < 0 ? 1 : -1;
-        const legs = b.villain === 'legs' ? 0.55 : 0.3;
+        const legs = b.villain === 'legs' ? 0.6 : 0.32;
         g.fillStyle = '#444441'; g.fillRect(dir > 0 ? x : x - legs * PX, y - 5, legs * PX, 10);
       }
       person(g, x, y, b.state === 'seat' ? 0.95 : 1, b.look, { backpack: b.villain === 'backpack', outfit: b.outfit, ring: b.villain === 'blocker' && Math.hypot(b.x - p.x, b.y - p.y) < 1.5 ? C.danger : null });

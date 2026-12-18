@@ -11,13 +11,15 @@
   // 한 칸 구조(미터). x: 0=왼쪽 벽, 3.1=오른쪽 벽 / y: 0=앞, 19.5=뒤
   const CAR_W = 3.1, CAR_L = 19.5, SEAT_D = 0.5;
   const DOORS = [2.4, 7.3, 12.2, 17.1], DOOR_HALF = 0.65;
-  const R = 0.22;              // 사람 반지름
+  const KNEE = 0.32;           // 앉은 사람 무릎이 통로로 나온 길이
+  const AISLE0 = SEAT_D + KNEE, AISLE1 = CAR_W - AISLE0; // 서 있을 수 있는 통로 폭 약 1.5m (3명이면 꽉 참)
+  const R = 0.24;              // 사람 반지름 (어깨 폭 약 0.48m)
   const SPEED = 1.5;           // 내 이동 속도(m/s)
 
   // 8시대 외선(신림 → 삼성 방향) 승하차 경향. 내리는 비중과 타는 인원(한 칸 기준)
   // 사당·교대 환승 승차, 강남·역삼·선릉·삼성 하차가 많음 (서울시 역별 시간대별 승하차 경향을 단순화)
   const ALIGHT_W = [0, 1, 3, 1, 4, 2, 3, 6, 12, 10, 9, 8, 8];
-  const BOARD_N = [0, 15, 18, 10, 34, 8, 6, 26, 15, 6, 6, 0];
+  const BOARD_N = [0, 12, 14, 8, 27, 6, 5, 21, 12, 5, 5, 0];
   const DOOR_SIDE = ['R', 'L', 'L', 'R', 'R', 'L', 'R', 'L', 'R', 'L', 'R', 'R']; // 역마다 열리는 쪽 (삼성: 오른쪽)
 
   const MOVE_T = 3.2;          // 역 사이(실제 초)
@@ -61,7 +63,7 @@
     return best;
   }
   // 앉은 자리 바로 앞 서 있는 위치
-  function seatFront(seat) { return { x: seat.side < 0 ? SEAT_D + R + 0.05 : CAR_W - SEAT_D - R - 0.05, y: seat.y }; }
+  function seatFront(seat) { return { x: seat.side < 0 ? AISLE0 + R + 0.02 : AISLE1 - R - 0.02, y: seat.y }; }
 
   function pickDest(s, from) {
     let total = 0;
@@ -120,8 +122,8 @@
     }
     // 서 있는 사람 (신림 출발 시 약 110%)
     let placed = 0, guard = 0;
-    while (placed < 70 && guard++ < 2000) {
-      const x = SEAT_D + R + s.rand() * (CAR_W - 2 * SEAT_D - 2 * R);
+    while (placed < 50 && guard++ < 3000) {
+      const x = AISLE0 + R + s.rand() * (AISLE1 - AISLE0 - 2 * R);
       const y = 0.4 + s.rand() * (CAR_L - 0.8);
       if (Math.hypot(x - s.player.x, y - s.player.y) < 0.6) continue;
       if (s.bodies.some((b) => b.state !== 'seat' && Math.hypot(b.x - x, b.y - y) < 0.4)) continue;
@@ -215,7 +217,7 @@
   function clampBody(s, b) {
     const open = doorsOpen(s);
     const di = inDoorZone(b.y, b.kind === 'player' ? -0.1 : b.r * 0.5); // 나는 문 가장자리에서도 나갈 수 있게
-    let x0 = SEAT_D + b.r, x1 = CAR_W - SEAT_D - b.r;
+    let x0 = AISLE0 + b.r, x1 = AISLE1 - b.r;
     if (inDoorZone(b.y, -b.r) >= 0) { x0 = b.r; x1 = CAR_W - b.r; } // 문 앞은 좌석 없음
     if (open && di >= 0) { if (side(s) === 'L') x0 = -2; else x1 = CAR_W + 2; }
     // 차 밖(승강장)에 있는 사람은 문 폭 안에서만 들어옴
@@ -295,7 +297,8 @@
       const away = p.seat.side < 0 ? j.x > 0.6 : j.x < -0.6;
       if (input.push || away) {
         const seat = p.seat, f = seatFront(seat);
-        p.state = 'stand'; p.seat = null; p.x = f.x; p.y = f.y;
+        p.state = 'stand'; p.seat = null; p.x = f.x + (seat.side < 0 ? 0.25 : -0.25); p.y = f.y;
+        p.noSit = seat; p.noSitUntil = s.time + 1.5;
         seat.who = null;
         freeSeat(s, seat);
         say(s, 'info', '자리에서 일어남');
@@ -316,6 +319,7 @@
     for (const seat of s.seats) {
       if (seat.who) continue;
       const f = seatFront(seat);
+      if (seat === p.noSit && (s.time < p.noSitUntil || Math.hypot(p.x - f.x, p.y - f.y) < 0.6)) continue; // 방금 일어난 자리
       if (Math.hypot(p.x - f.x, p.y - f.y) < 0.32) { target = seat; break; }
     }
     if (target) {
@@ -387,7 +391,7 @@
         const sx = side(s) === 'L' ? -0.7 - s.rand() * 0.5 : CAR_W + 0.7 + s.rand() * 0.5;
         const n = makeNpc(s, sx, d + (s.rand() - 0.5) * 0.8, s.arrived, 'board');
         n.mass = s.arrived === 4 || s.arrived === 7 ? 2.8 : 2; // 사당·교대는 더 세게 밀고 들어옴
-        n.anchor = { x: SEAT_D + 0.4 + s.rand() * (CAR_W - 2 * SEAT_D - 0.8), y: Math.max(0.5, Math.min(CAR_L - 0.5, d + (s.rand() - 0.5) * 3.5)) };
+        n.anchor = { x: AISLE0 + 0.25 + s.rand() * (AISLE1 - AISLE0 - 0.5), y: Math.max(0.5, Math.min(CAR_L - 0.5, d + (s.rand() - 0.5) * 3.5)) };
         n.boardT = 0;
         s.bodies.push(n);
       }
@@ -459,7 +463,7 @@
   }
 
   return {
-    create, step, result, STATIONS, DOORS, DOOR_HALF, CAR_W, CAR_L, SEAT_D, DOOR_SIDE,
+    create, step, result, STATIONS, DOORS, DOOR_HALF, CAR_W, CAR_L, SEAT_D, KNEE, R, DOOR_SIDE,
     doorsOpen, nearestDoor, stopLen, MOVE_T, GAME_TIME_SCALE: 1,
   };
 });
