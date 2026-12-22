@@ -1,6 +1,6 @@
 // 신림역 자동 주행: node tools/sim-sillim.mjs [시작 씨앗] [판수] [push|calm]
-import fs from 'fs'; import zlib from 'zlib'; import { parse, World } from '../sillim/world.js'; import * as S from '../sillim/sim.js';
-const b = zlib.gunzipSync(fs.readFileSync(new URL('../sillim/sillim.bin', import.meta.url))), w = new World(parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
+import fs from 'fs'; import zlib from 'zlib'; import { parse, World } from '../game/world.js'; import * as S from '../game/sim.js';
+const b = zlib.gunzipSync(fs.readFileSync(new URL('../game/sillim.bin', import.meta.url))), w = new World(parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
 const [s0 = 1, n = 3, mode = 'push'] = process.argv.slice(2); const o = {};
 for (let k = +s0; k < +s0 + +n; k++) { let t0 = performance.now(); const s = S.create(w, k), load = performance.now() - t0; t0 = performance.now(); let i = 0, trace = [], stuck = 0, lx = 0, lz = 0, ov = 0, ovn = 0, cnt = {}; 
   for (; i < 30 * 190 && s.phase === 'walk'; i++) { const m = s.me; let ix, iz; if (m.y < .4 && Math.abs(m.x - S.doorX(4)) < 3) { const D = S.doorX(4), T = s.train; const go = T.st === 'open' && T.t < 9.5; ix = (D + (go || m.z > S.edgeAt(s, m.x) - .3 ? 0 : 1.4) - m.x) * 2; iz = go ? (Math.abs(m.x - D) < .55 ? 1 : .2) : (s.edge[4] - 1.3 - m.z); } else { w.dir(s.fIn[S.TARGET], m.x, m.z, m.y, o); ix = o.x; iz = o.z; }

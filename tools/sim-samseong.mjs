@@ -1,6 +1,6 @@
 // 삼성역 자동 주행: node tools/sim-samseong.mjs [시작 씨앗] [판수] [push|calm] [내린 문 번호 0~39]
-import fs from 'fs'; import zlib from 'zlib'; import { parse, World } from '../sillim/world.js'; import * as S from '../sillim/sim.js';
-const b = zlib.gunzipSync(fs.readFileSync(new URL('../sillim/samseong.bin', import.meta.url))), w = new World(parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
+import fs from 'fs'; import zlib from 'zlib'; import { parse, World } from '../game/world.js'; import * as S from '../game/sim.js';
+const b = zlib.gunzipSync(fs.readFileSync(new URL('../game/samseong.bin', import.meta.url))), w = new World(parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
 const [s0 = 1, n = 2, mode = 'push', door = 4] = process.argv.slice(2), o = {};
 for (let k = +s0; k < +s0 + +n; k++) { let t0 = performance.now(); const s = S.create(w, k, { station: 'samseong', door: +door }), load = performance.now() - t0; t0 = performance.now(); let i = 0, stuck = 0, lx = 0, lz = 0, tr = [], cnt = {}, mw = 0, mt = 0, ov = 0, pk = 0;
   for (; i < 30 * 170 && s.phase === 'walk'; i++) { const m = s.me; w.way(s.guide, m.x, m.z, m.y, o); if (i % 30 === 0) { stuck = Math.hypot(m.x - lx, m.z - lz) < .5 ? stuck + 1 : 0; lx = m.x; lz = m.z; }

@@ -1,5 +1,5 @@
 // 차내 자동 주행: node tools/sim-car3d.mjs [시작 씨앗] [판수] [push|calm|far|stay]  stay = far와 같지만 내릴 때 밀기 안 씀, far = 안쪽에 있다가 마지막에 나감
-import * as C from '../sillim/car-sim.js'; const [s0 = 1, n = 4, mode = 'push'] = process.argv.slice(2);
+import * as C from '../game/car-sim.js'; const [s0 = 1, n = 4, mode = 'push'] = process.argv.slice(2);
 for (let k = +s0; k < +s0 + +n; k++) { const t0 = performance.now(), s = C.create(k, 0); let i = 0, ov = 0, on = 0, peak = 0, wide = 0, w4 = 0, log = [], seen = 0; const cnt = {};
   for (; i < 30 * 260 && s.phase === 'ride'; i++) { const m = s.me, last = s.k === C.LAST || (C.nextOf(s.k) === C.LAST && s.st === 'run'); let x = 0, z = 0, p = false;
     if ((mode === 'far' || mode === 'stay') && !last && s.t > 2) { x = (0 - m.x); z = (0 - m.z) * .5; p = Math.abs(x) > .6 && i % 300 < 200; }

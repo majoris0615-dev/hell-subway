@@ -1,4 +1,4 @@
-// 역 도면을 게임용 한 파일(sillim/<역>.bin, gzip)로 굽는다: 색 입힌 모델 + 걸을 수 있는 바닥. 쓰는 법: node tools/build-station3d.js sillim|samseong
+// 역 도면을 게임용 한 파일(game/<역>.bin, gzip)로 굽는다: 색 입힌 모델 + 걸을 수 있는 바닥. 쓰는 법: node tools/build-station3d.js sillim|samseong
 const N = require('./station-nav.js'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const ID = process.argv[2] || 'sillim', inBox = (b, x, z, m = 0) => x > b[0] - m && x < b[1] + m && z > b[2] - m && z < b[3] + m;
 // 비스듬한 계단: 가운데 선 A-B에서 옆으로 w 안쪽인가
@@ -69,5 +69,5 @@ const add = a => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), 
 head.lo = add(lo); head.hi = add(hi); head.wall = add(wall);
 for (const ch of chunks.values()) head.chunks.push({ floor: ch.floor, glass: ch.glass, pos: add(Int16Array.from(ch.P)), col: add(Uint8Array.from(ch.C)), idx: add(ch.map.size > 65535 ? Uint32Array.from(ch.I) : Uint16Array.from(ch.I)), wide: ch.map.size > 65535 });
 const h = Buffer.from(JSON.stringify(head).padEnd(Math.ceil(JSON.stringify(head).length / 4) * 4)), L4 = Buffer.alloc(4); L4.writeUInt32LE(h.length);
-const raw = Buffer.concat([L4, h, ...bufs]), z = zlib.gzipSync(raw, { level: 9 }); fs.writeFileSync(path.join(__dirname, `../sillim/${ID}.bin`), z);
+const raw = Buffer.concat([L4, h, ...bufs]), z = zlib.gzipSync(raw, { level: 9 }); fs.writeFileSync(path.join(__dirname, `../game/${ID}.bin`), z);
 console.log('삼각형', kept, '버림', cut, '덩어리', chunks.size, '원본', (raw.length / 1e6).toFixed(1) + 'MB', '압축', (z.length / 1e6).toFixed(2) + 'MB');
