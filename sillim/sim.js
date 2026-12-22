@@ -37,7 +37,7 @@ function spawn(s) { if (s.people.length >= s.max) return; for (const g of INS) {
   const z = g.esc ? (s.rand() < .5 ? ESC.down[0] + .05 : ESC.down[1] - .05) : g.z + (s.rand() - .5) * 2, x = g.x + (g.esc ? 0 : (s.rand() - .5) * 2);
   if (s.world.node(x, z, g.y) < 0 || s.people.some(p => Math.hypot(p.x - x, p.z - z) < .5 && Math.abs(p.y - g.y) < 1)) continue;
   const k = s.rand(), b = body(s, x, z, g.y, { goal: POP[s.rand() * POP.length | 0] });
-  if (k < .13) { b.kind = 'phone'; b.sp = .8; } else if (k < .25) { b.kind = 'stop'; b.sp = 1.5; } else if (k < .31) b.kind = 'case'; else if (k < .40) { b.kind = 'run'; b.sp = 2.9; } else if (k < .46) b.card = 1;
+  if (k < .13) { b.kind = 'phone'; b.sp = .8; } else if (k < .27) { b.kind = 'stop'; b.sp = 1.5; } else if (k < .32) b.kind = 'case'; else if (k < .45) { b.kind = 'run'; b.sp = 2.9; } else if (k < .50) b.card = 1;
   if (g.esc) b.stand = s.rand() < .72 ? ESC.down[1] - .05 : s.rand() < .16 ? ESC.down[0] + .05 : 0; s.people.push(b); } }
 const onEsc = b => b.x > ESC.x0 && b.x < ESC.x1 && b.y > 5.5 && b.z > 8.9 && b.z < 11.7 ? (b.z < 10.25 ? -1 : 1) : 0;
 const gateOf = b => { if (b.y < 4 || b.y > 5.2) return null; for (const g of GATES) if (b.z > g.z0 - .12 && b.z < g.z1 + .12) for (const l of g.lanes) if (Math.abs(b.x - l.x) < .37) return [g, l]; return null; };
@@ -56,6 +56,7 @@ export function step(s, input) {
   if (s.phase !== 'walk') return s; const { people: P, me, rand, world: w, train: T } = s; s.t += DT; s.clock += DT * CLOCK; train(s); if (s.phase !== 'walk') return s; spawn(s);
   for (const g of GATES) for (const l of g.lanes) { if (l.stuck > 0) l.stuck -= DT; l.occ = []; l.n = 0; } for (const b of P) { const g = gateOf(b); if (g) g[1].occ.push(b); }
   for (const b of P) if (b.lane) b.lane.n++;
+  if (!s.warm) chaser(s);
   // 하려는 움직임
   for (const b of P) { b.px = b.x; b.pz = b.z; b.t += DT; if (b.mad > 0) b.mad -= DT; let ux = 0, uz = 0, sp = b.sp;
     if (b.me) { if (s.warm) continue; const L = Math.hypot(input.x, input.z), k = L > 1 ? 1 / L : 1; ux = input.x * k; uz = input.z * k; sp = WALK; const p = input.push && s.stamina > .02 && true; b.push = p; s.stamina = Math.max(0, Math.min(1, s.stamina + (p ? -DT / 7 : DT / 4))); if (input.push && !p && s.stamina <= .02) b.push = false; b.m = p ? 7 : 1.15; if (p) sp *= .72; b.want = L; if (p) reach(s, b, L > .15 ? input.x / L : Math.cos(b.face), L > .15 ? input.z / L : Math.sin(b.face)); }
@@ -75,8 +76,9 @@ export function step(s, input) {
       if (b.st === 'go' && b.y < .4 && Math.abs(b.x - doorX(b.goal)) < 4.5 && !(b.nq > s.t)) queue(s, b);
       // 앞이 막히면 오른쪽으로 비켜 감
       if (!e && !q && !g && b.ahead) { const q = b.ahead; const sx = -uz * .7 * q, sz = ux * .7 * q; if (w.free(b.x + sx * .4, b.z + sz * .4, b.y, .17)) { ux += sx; uz += sz; } else if (w.free(b.x - sx * .4, b.z - sz * .4, b.y, .17)) { ux -= sx; uz -= sz; } } }
+    if (b.chase) { const dx = me.x + me.vx * .3 - b.x, dz = me.z + me.vz * .3 - b.z, d = Math.hypot(dx, dz) || 1; ux = dx / d; uz = dz / d; sp = 3.9; b.m = 6; if (b.hit > s.t || (me.push && d < .6)) { b.chase = 0; b.sp = 3; s.chase.who = null; s.chase.n++; s.chase.at = s.t + 22 + rand() * 18; } else if ((b.chase -= DT) <= 0 || Math.abs(b.y - me.y) > 1) { b.chase = 0; s.chase.who = null; s.chase.at = s.t + 1.5; } }
     // 빌런 1. 뛰는 사람: 가는 길에 내가 있으면 비키지 않고 어깨로 치고 지나간다
-    if (b.kind === 'run' && b.st !== 'wait' && !gateOf(b) && !onEsc(b)) { b.m = 2; const dx = me.x - b.x, dz = me.z - b.z, d = Math.hypot(dx, dz), L = Math.hypot(ux, uz) || 1; if (Math.abs(b.y - me.y) < 1 && d > .5 && d < 3.5 && (dx * ux + dz * uz) / (d * L) > .8 && !(b.hit > s.t)) { ux = ux / L * .6 + dx / d * .4; uz = uz / L * .6 + dz / d * .4; } }
+    if (b.kind === 'run' && !b.chase && b.st !== 'wait' && !gateOf(b) && !onEsc(b)) { b.m = 2; const dx = me.x - b.x, dz = me.z - b.z, d = Math.hypot(dx, dz), L = Math.hypot(ux, uz) || 1; if (Math.abs(b.y - me.y) < 1 && d > .5 && d < 3.5 && (dx * ux + dz * uz) / (d * L) > .8 && !(b.hit > s.t)) { ux = ux / L * .6 + dx / d * .4; uz = uz / L * .6 + dz / d * .4; } }
     // 빌런 2. 앞에서 걷다가 갑자기 멈추는 사람: 내가 바로 뒤에 따라붙으면 멈춘다
     if (b.kind === 'stop' && b.st !== 'wait' && !gateOf(b) && !onEsc(b)) { if (b.hold > 0) { b.hold -= DT; ux = uz = 0; b.vx *= .5; b.vz *= .5; b.m = 5; if (b.hold <= 0) b.rest = 4 + rand() * 3; } else { b.m = 1.2; if (b.rest > 0) b.rest -= DT; else { const dx = b.x - me.x, dz = b.z - me.z, d = Math.hypot(dx, dz), mv = Math.hypot(me.vx, me.vz), front = d > .5 && d < 1.7 && mv > .8 && Math.abs(b.y - me.y) < 1 && (dx * me.vx + dz * me.vz) / (d * mv) > .75;
           if (rand() < DT * (front ? 4 : .08)) { b.hold = 1.6 + rand() * 1.8; if (d < 4) say(s, 'stop', HALT[rand() * HALT.length | 0], b); } } } }
@@ -97,6 +99,10 @@ function solid(s, me) { const N = []; for (const p of s.people) if (p !== me && 
 // 손 뻗어 밀기: 앞쪽 1m 안에 있는 사람을 밀어낸다. 서 있을 때는 보고 있는 쪽으로 민다
 function reach(s, me, fx, fz) { for (const p of s.people) { if (p === me || Math.abs(p.y - me.y) > .9) continue; const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz) || 1; if (d > 1 || (dx * fx + dz * fz) / d < .5) continue;
     const v = p.st === 'in' ? 1 : 1.5, ax = fx * .65 + dx / d * .35, az = fz * .65 + dz / d * .35; p.kx = (p.kx || 0) + (ax * v - (p.kx || 0)) * .35; p.kz = (p.kz || 0) + (az * v - (p.kz || 0)) * .35; if (p.mad <= 0) { s.shoved++; p.mad = 2.2; say(s, 'shove', '', p); } } }
+// 판마다 적어도 한 번은 뒤에서 뛰어와 부딪힌다: 내 등 뒤 트인 곳에 나타나서 곧장 달려온다
+function chaser(s) { const { me, rand, world: w } = s, c = s.chase ??= { n: 0, at: 9 + rand() * 6, who: null }; if (c.who || s.t < c.at || c.n > 3 || onEsc(me) || gateOf(me) || me.y > 5.9 || boarding(s)) return; const v = Math.hypot(me.vx, me.vz), a0 = v > .4 ? Math.atan2(me.vz, me.vx) : me.face;
+  for (let i = 0; i < 10; i++) { const a = a0 + Math.PI + (rand() - .5) * 1.5, d = 5 + rand() * 3, x = me.x + Math.cos(a) * d, z = me.z + Math.sin(a) * d; if (w.node(x, z, me.y) < 0 || !w.clearLine(me.x, me.z, x, z, me.y, .2) || s.people.some(p => Math.abs(p.y - me.y) < 1 && Math.hypot(p.x - x, p.z - z) < .5)) continue;
+    const b = body(s, x, z, me.y, { goal: TARGET, kind: 'run', sp: 3, chase: 5, face: a + Math.PI }); s.people.push(b); c.who = b; say(s, 'steps', '', b); return; } }
 // 개찰구 앞에서는 덜 붐비는 통로를 골라 그 앞에 줄을 선다
 function lineUp(s, b) { if (b.y < 4 || b.y > 5.2 || Math.abs(b.x + 33.3) > 4.6) return b.lane = null; for (let i = 0; i < 2; i++) { const g = GATES[i], dir = (b.st === 'go') === (i === 0) ? -1 : 1, gap = dir < 0 ? b.z - g.z1 : g.z0 - b.z; if (gap < 0 || gap > 2.2) continue; if (!b.lane && b.dz * dir < .25) return null;
     if (!b.lane) { let bd = 1e9; for (const l of g.lanes) if (l.in === (b.st === 'go')) { const c = Math.abs(l.x - b.x) + l.n * .7 + (l.stuck > 0 ? 1.5 : 0); if (c < bd) { bd = c; b.lane = l; } } }
@@ -115,7 +121,7 @@ function collide(s) { const P = s.people, me = s.me, C = .6; for (let it = 0; it
     // 밀기를 안 누른 나는 사람을 못 밀고 내가 밀린다. 벽에 막혀 못 밀릴 때만 상대가 멈춘다
     if ((b.me || q.me) && !me.push) { const g = b.me ? 1 : -1, z = b.me ? q : b, ox = me.x, oz = me.z; moveBody(s, me, -nx * g * c, -nz * g * c); const left = c - Math.hypot(me.x - ox, me.z - oz); if (left > .001) moveBody(s, z, nx * g * left, nz * g * left); }
     else { moveBody(s, b, -nx * c * q.m / t, -nz * c * q.m / t); moveBody(s, q, nx * c * b.m / t, nz * c * b.m / t); }
-    if (b.me || q.me) { const z = b.me ? q : b; if (me.push && z.mad <= 0) { const ix = (z.x - me.x) * me.vx + (z.z - me.z) * me.vz; if (ix > 0) { s.shoved++; z.mad = 2.2; say(s, 'shove', '', z); } } else if (!me.push && z.st !== 'wait' && !(z.hit > s.t) && Math.hypot(z.vx, z.vz) > .7 && (me.x - z.x) * z.vx + (me.z - z.z) * z.vz > 0) { z.hit = s.t + 1.5; const v = Math.hypot(z.vx, z.vz), L = Math.hypot(me.x - z.x, me.z - z.z) || 1, k = z.kind === 'run' ? 2.4 : Math.min(2.2, v * 1.1); me.kx = ((me.x - z.x) / L * .5 + z.vx / v * .5) * k; me.kz = ((me.z - z.z) / L * .5 + z.vz / v * .5) * k; s.bumps++; say(s, 'bump', z.kind === 'run' ? '아 비켜요' : '', z); } } } } } }
+    if (b.me || q.me) { const z = b.me ? q : b; if (me.push && z.mad <= 0) { const ix = (z.x - me.x) * me.vx + (z.z - me.z) * me.vz; if (ix > 0) { s.shoved++; z.mad = 2.2; say(s, 'shove', '', z); } } else if (!me.push && z.st !== 'wait' && !(z.hit > s.t) && Math.hypot(z.vx, z.vz) > .7 && (me.x - z.x) * z.vx + (me.z - z.z) * z.vz > 0) { z.hit = s.t + 1.5; const v = Math.hypot(z.vx, z.vz), L = Math.hypot(me.x - z.x, me.z - z.z) || 1, k = z.chase ? 3 : z.kind === 'run' ? 2.4 : Math.min(2.2, v * 1.1); me.kx = ((me.x - z.x) / L * .5 + z.vx / v * .5) * k; me.kz = ((me.z - z.z) / L * .5 + z.vz / v * .5) * k; s.bumps++; say(s, 'bump', z.kind === 'run' ? '아 비켜요' : '', z); } } } } } }
 const NEAR = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) NEAR.push(i * 4096 + j);
 function train(s) { const T = s.train, me = s.me; T.t -= DT; const near = DOORS;
   if (T.st === 'away' && T.t <= 0) { T.st = 'arrive'; T.t = 6; T.n++; say(s, 'arrive', '열차가 들어옵니다'); }

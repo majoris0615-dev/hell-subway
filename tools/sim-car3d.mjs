@@ -1,0 +1,10 @@
+// 차내 자동 주행: node tools/sim-car3d.mjs [시작 씨앗] [판수] [push|calm|far|stay]  stay = far와 같지만 내릴 때 밀기 안 씀, far = 안쪽에 있다가 마지막에 나감
+import * as C from '../sillim/car-sim.js'; const [s0 = 1, n = 4, mode = 'push'] = process.argv.slice(2);
+for (let k = +s0; k < +s0 + +n; k++) { const t0 = performance.now(), s = C.create(k, 0); let i = 0, ov = 0, on = 0, peak = 0, wide = 0, w4 = 0, log = [], seen = 0; const cnt = {};
+  for (; i < 30 * 260 && s.phase === 'ride'; i++) { const m = s.me, last = s.k === C.LAST || (s.k === C.LAST - 1 && s.st === 'run'); let x = 0, z = 0, p = false;
+    if ((mode === 'far' || mode === 'stay') && !last && s.t > 2) { x = (0 - m.x); z = (0 - m.z) * .5; p = Math.abs(x) > .6 && i % 300 < 200; }
+    if (last) { const D = C.DOORS.reduce((a, d) => Math.abs(d - m.x) < Math.abs(a - m.x) ? d : a); x = (D - m.x) * 2; z = Math.abs(D - m.x) > .5 ? -m.z : -1; p = mode !== 'calm' && mode !== 'stay' && (s.st === 'open' || s.tt < 5); } else if (s.st === 'open' && Math.abs(m.z) > 1.2) { x = (C.DOORS.reduce((a, d) => Math.abs(d - m.x) < Math.abs(a - m.x) ? d : a) - m.x) * 2; z = -Math.sign(m.z); p = mode !== 'calm'; }
+    if (C.nearSeat(s)) seen++; C.step(s, { x, z, push: p }); for (const e of s.events.splice(0)) cnt[e.type] = (cnt[e.type] || 0) + 1; const st = s.people.filter(b => !b.sit && b.st !== 'left' && !(b.st === 'on' && Math.abs(b.z) > 1.4)); peak = Math.max(peak, st.length);
+    if (i % 90 === 0) for (const a of st) for (const b of st) if (b.id > a.id) { const d = Math.hypot(a.x - b.x, a.z - b.z); if (d < .3) on++; ov = Math.max(ov, 1 - d / C.R / 2); }
+    if (s.st === 'run' && s.tt < 5 && s.lk !== s.k) { s.lk = s.k; log.push(`${C.STOPS[s.k].name}뒤 ${st.length}명 나(${m.x.toFixed(1)},${m.z.toFixed(1)})`); } }
+  console.log(`씨앗${k} ${mode} ${s.phase} ${C.STOPS[s.k].name} ${(i / 30).toFixed(0)}초 최대 ${peak}명 밀림 ${s.moved.toFixed(1)}m 치임 ${s.bumps} 밀침 ${s.shoved} 앉을 틈 ${(seen / 30).toFixed(1)}초 심한겹침 ${on} 최대겹침 ${(ov * 100).toFixed(0)}% ${((performance.now() - t0) / i).toFixed(2)}ms ${JSON.stringify(cnt)}\n  ${log.join(' ')}`); }
