@@ -2,7 +2,7 @@
 export function parse(buf) {
   const dv = new DataView(buf), n = dv.getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n;
   const at = (T, [a, l]) => new T(buf, o + a, l);
-  return { ...head, lo: at(Int16Array, head.lo), hi: at(Int16Array, head.hi),
+  return { ...head, lo: at(Int16Array, head.lo), hi: at(Int16Array, head.hi), wall: at(Uint32Array, head.wall),
     chunks: head.chunks.map(c => ({ floor: c.floor, glass: c.glass, pos: at(Int16Array, c.pos), col: at(Uint8Array, c.col), idx: at(c.wide ? Uint32Array : Uint16Array, c.idx) })) };
 }
 export class World {
@@ -12,6 +12,8 @@ export class World {
   cell(x, z) { const i = Math.floor((x - this.box[0]) / this.cell_), j = Math.floor((z - this.box[2]) / this.cell_); return i < 0 || j < 0 || i >= this.W || j >= this.H ? -1 : j * this.W + i; }
   // y에서 한 걸음에 닿는 바닥 칸(층 포함 번호). 없으면 -1
   node(x, z, y) { const c = this.cell(x, z); if (c < 0) return -1; const a = this.lo[c], b = this.hi[c], q = y * 100; if (a > -900 && Math.abs(a - q) < 62) return c; if (b > -900 && Math.abs(b - q) < 62) return c + this.N; return -1; }
+  // 그 점이 벽이나 기둥 속인가 (카메라용)
+  solid(x, y, z) { const c = this.cell(x, z), k = Math.floor((y - .4) / .25); return c >= 0 && k >= 0 && k < 32 && (this.wall[c] >>> k & 1) === 1; }
   height(n) { return (n < this.N ? this.lo[n] : this.hi[n - this.N]) / 100; }
   // 몸 둘레 8점이 모두 바닥 위인가
   free(x, z, y, r) { for (const [a, b] of RING) { const n = this.node(x + a * r, z + b * r, y); if (n < 0 || this.shut[n]) return false; } return true; }
@@ -23,7 +25,7 @@ export class World {
     const { W, N, lo, hi, id } = this, D = new Float32Array(this.M).fill(Infinity), cost = this.clear(), B = []; const push = (n, d) => { const k = d * 2 | 0; (B[k] ??= []).push(n); };
     for (const [x, z, y] of goals) { const n = this.node(x, z, y); if (n >= 0) { D[id[n]] = 0; push(n, 0); } }
     for (let k = 0; k < B.length; k++) { const q = B[k]; if (!q) continue; for (let h = 0; h < q.length; h++) { const n = q[h], d = D[id[n]]; if ((d * 2 | 0) !== k || d > reach) continue; const c = n % N, y = n < N ? lo[c] : hi[c];
-      for (let i = 0; i < 8; i++) { const m = c + NB[i][0] + NB[i][1] * W; if (m < 0 || m >= N) continue; let t = -1; if (lo[m] > -900 && Math.abs(lo[m] - y) < 45) t = m; else if (hi[m] > -900 && Math.abs(hi[m] - y) < 45) t = m + N; if (t < 0 || (block && block[t])) continue; const v = id[t], e = d + NB[i][2] * cost[v]; if (e < D[v] - 1e-4) { D[v] = e; push(t, e); } } } B[k] = null; }
+      for (let i = 0; i < 8; i++) { const m = c + NB[i][0] + NB[i][1] * W; if (m < 0 || m >= N) continue; let t = -1; if (lo[m] > -900 && Math.abs(lo[m] - y) < 45) t = m; else if (hi[m] > -900 && Math.abs(hi[m] - y) < 45) t = m + N; if (t < 0 || (block && block[t] === 1)) continue; const v = id[t], e = d + NB[i][2] * cost[v] * (block && block[t] === 2 ? 3 : 1); if (e < D[v] - 1e-4) { D[v] = e; push(t, e); } } } B[k] = null; }
     return D;
   }
   clear() { if (this._c) return this._c; const { W, N, lo, hi, id, M } = this, c = new Float32Array(M).fill(1), dist = new Uint8Array(M).fill(9); let q = [];

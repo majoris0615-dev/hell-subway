@@ -53,9 +53,13 @@ for (const p of st.parts) for (let t = 0; t < p.I.length; t += 3) {
   const glass = k === 4 || k === 7 || k === 8, key = p.floor + (glass ? 'g' : 's') + Math.floor(c[0] / 24); let ch = chunks.get(key); if (!ch) chunks.set(key, ch = { floor: p.floor, glass, map: new Map(), P: [], C: [], I: [] });
   for (const v of q) { const a = v.map(s => Math.round(s * 150)), id = a.join() + ',' + r + g + b + k + sh; let i = ch.map.get(id); if (i === undefined) { i = ch.map.size; ch.map.set(id, i); ch.P.push(...a); ch.C.push(r * sh, g * sh, b * sh, k); } ch.I.push(i); } kept++;
 }
+// 3) 카메라가 벽을 넘지 않게: 칸마다 0.25m 높이 32단(0.4m부터 8.4m)에 벽이 있는지. 매달린 안내판은 뺀다
+const cv = N.voxel(st.parts, box, p => /^etc_002/.test(p.node)).V, wall = new Uint32Array(NC), nr = new Uint8Array(NC);
+for (const c of R.keys()) { const x = c % W, z = c / W | 0; for (let j = -26; j <= 26; j += 2) for (let i = -26; i <= 26; i += 2) { const a = x + i, b = z + j; if (a >= 0 && b >= 0 && a < W && b < H) { const m = b * W + a; nr[m] = 1; if (a + 1 < W) nr[m + 1] = 1; if (b + 1 < H) { nr[m + W] = 1; if (a + 1 < W) nr[m + W + 1] = 1; } } } }
+for (let c = 0; c < NC; c++) if (nr[c]) for (let y = 0; y < N.NY; y++) if (cv[c * N.NY + y]) { const k = Math.floor((y * N.BIN + N.Y0 - .4) / .25); if (k >= 0 && k < 32) wall[c] |= 1 << k; }
 const head = { cell: C, box, W, H, posScale: 1 / 150, chunks: [] }, bufs = []; let off = 0;
 const add = a => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), pad = (4 - b.length % 4) % 4, o = off; bufs.push(b, Buffer.alloc(pad)); off += b.length + pad; return [o, a.length]; };
-head.lo = add(lo); head.hi = add(hi);
+head.lo = add(lo); head.hi = add(hi); head.wall = add(wall);
 for (const ch of chunks.values()) head.chunks.push({ floor: ch.floor, glass: ch.glass, pos: add(Int16Array.from(ch.P)), col: add(Uint8Array.from(ch.C)), idx: add(ch.map.size > 65535 ? Uint32Array.from(ch.I) : Uint16Array.from(ch.I)), wide: ch.map.size > 65535 });
 const h = Buffer.from(JSON.stringify(head).padEnd(Math.ceil(JSON.stringify(head).length / 4) * 4)), L4 = Buffer.alloc(4); L4.writeUInt32LE(h.length);
 const raw = Buffer.concat([L4, h, ...bufs]), z = zlib.gzipSync(raw, { level: 9 }); fs.writeFileSync(path.join(__dirname, '../sillim/sillim.bin'), z);
