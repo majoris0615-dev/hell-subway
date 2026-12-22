@@ -13,16 +13,18 @@ export const ESC = { x0: -83.4, x1: -71.6, up: [9.2, 9.92], down: [10.62, 11.36]
 const INS = [{ x: -84, z: 11.0, y: 11.6, r: .75, esc: 1 }, { x: -61.5, z: 21, y: 8.1, r: .3, alt: 1 }, { x: -66, z: -16, y: 5.33, r: .7 }, { x: -14, z: -16, y: 5.33, r: .7 }, { x: -14, z: 14, y: 5.33, r: .8 }];
 const OUTS = [[-84, 9.55, 11.6], [-62, 20, 7.6], [-66, -16, 5.33], [-14, -16, 5.33], [-14, 14, 5.33]];
 const COLORS = 8;
-export function create(world, seed = 1, opt = {}) {
+export function create(world, seed, opt) { const g = prepare(world, seed, opt); let r; while (!(r = g.next()).done); return r.value; }
+// 준비를 잘게 나눠서, 화면이 멈추지 않고 진행률을 보여줄 수 있게 한다
+export function* prepare(world, seed = 1, opt = {}) {
   let a = seed >>> 0; const rand = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const s = { world, rand, t: 0, clock: 8 * 3600 + 22 * 60, people: [], events: [], phase: 'walk', stamina: 1, shoved: 0, bumps: 0, train: { st: 'away', t: 24, x: 200, open: 0, n: 0 }, missed: 0, passed: false, door: -1, max: opt.max || 230, ids: 1 };
   s.edge = Array.from({ length: 40 }, (_, d) => { let z = -1.95; while (z < .2 && world.lo[world.cell(doorX(d), z)] > -900) z += .05; return z + .15; }); // 문마다 스크린도어 경계(곡선 승강장)
   const N = world.N, inB = new Uint8Array(N * 2), outB = new Uint8Array(N * 2), mark = (B, x0, x1, z0, z1, y) => { for (let x = x0; x <= x1; x += .1) for (let z = z0; z <= z1; z += .1) { const n = world.node(x, z, y); if (n >= 0) B[n] = 1; } };
   for (const g of GATES) for (const l of g.lanes) mark(l.in ? outB : inB, l.x - .36, l.x + .36, g.z0, g.z1, 4.55);
   for (let x = ESC.x0; x < ESC.x1; x += .1) { const y = 5.4 + Math.max(0, Math.min(1, (ESC.x1 - x) / 10.6)) * 6.2; mark(inB, x, x, 8.7, 10.25, y); mark(outB, x, x, 10.25, 11.9, y); }
-  s.fIn = {}; for (const d of DOORS) s.fIn[d] = world.field([[doorX(d), s.edge[d] - 1.3, 0]], inB); s.fOut = OUTS.map(o => world.field([o], outB));
+  if (!world.paths) { const p = { fIn: {}, fOut: [] }, all = DOORS.length + OUTS.length; let k = 0; for (const d of DOORS) { yield ['길 찾는 중', k++ / all]; p.fIn[d] = world.field([[doorX(d), s.edge[d] - 1.3, 0]], inB); } for (const o of OUTS) { yield ['길 찾는 중', k++ / all]; p.fOut.push(world.field([o], outB)); } world.paths = p; } s.fIn = world.paths.fIn; s.fOut = world.paths.fOut;
   s.me = body(s, START.x, START.z, START.y, { me: 1, face: 0 }); s.people.push(s.me); s.inside = [];
-  s.stop = -1; if (opt.warm !== 0) { s.warm = 1; for (let i = 0; i < (opt.warm || 32) * 30; i++) step(s, { x: 0, z: 0 }); s.warm = 0; s.t = 0; s.clock = 8 * 3600 + 22 * 60; s.events.length = 0; s.shoved = s.bumps = s.missed = 0; }
+  s.stop = -1; if (opt.warm !== 0) { s.warm = 1; const n = (opt.warm || 32) * 30; for (let i = 0; i < n; i++) { if (i % 40 === 0) yield ['사람 채우는 중', i / n]; step(s, { x: 0, z: 0 }); } s.warm = 0; s.t = 0; s.clock = 8 * 3600 + 22 * 60; s.events.length = 0; s.shoved = s.bumps = s.missed = 0; }
   return s;
 }
 function body(s, x, z, y, o) { return { id: s.ids++, x, z, y, fy: y, px: x, pz: z, vx: 0, vz: 0, m: 1, st: 'go', sp: 1.35 + s.rand() * .55, face: 0, look: s.rand() * COLORS | 0, h: .93 + s.rand() * .13, kind: '', t: 0, phase: s.rand() * 6, mad: 0, ...o }; }
@@ -72,7 +74,7 @@ export function step(s, input) {
   // 막혀서 꼼짝 못 하는 사람은 멀리서 치움
   if ((s.t * 30 | 0) % 60 === 0) for (const b of s.people) { if (b.me || b.st === 'wait' || b.st === 'in') continue; const g = Math.hypot(b.x - (b.ox ?? 1e3), b.z - (b.oz ?? 1e3)); b.lazy = g < .3 ? (b.lazy || 0) + 1 : 0; b.ox = b.x; b.oz = b.z; if (b.lazy > 7 && Math.hypot(b.x - me.x, b.z - me.z) > 14) b.gone = 1; }
   const g = gateOf(me); if (g && !s.passed && g[0] === GATES[0] && me.z < -.9) { s.passed = true; say(s, 'gate', '삑', me); }
-  s.d = s.fIn[TARGET][w.node(me.x, me.z, me.y)]; return s;
+  return s;
 }
 function queue(s, b) { const D = doorX(b.goal); let best = null, bd = 1e9; s.slots ??= {}; const Q = s.slots[b.goal] ??= []; if (!Q.length) for (let k = 0; k < 7; k++) for (const e of [-1, 1]) for (const c of [0, 1]) { const x = D + e * (.95 + c * .52), z = s.edge[b.goal] - .75 - k * .54; if (s.world.free(x, z, 0, .15) && s.world.free(x, z - .3, 0, .1)) Q.push({ x, z, who: null, k: k + c * .4 }); }
   for (const q of Q) { if (q.who && !q.who.gone && q.who.slot === q) continue; if (q.k < bd) { bd = q.k; best = q; } }
