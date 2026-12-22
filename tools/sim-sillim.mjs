@@ -1,0 +1,10 @@
+// 신림역 자동 주행: node tools/sim-sillim.mjs [시작 씨앗] [판수] [push|calm]
+import fs from 'fs'; import zlib from 'zlib'; import { parse, World } from '../sillim/world.js'; import * as S from '../sillim/sim.js';
+const b = zlib.gunzipSync(fs.readFileSync(new URL('../sillim/sillim.bin', import.meta.url))), w = new World(parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
+const [s0 = 1, n = 3, mode = 'push'] = process.argv.slice(2); const o = {};
+for (let k = +s0; k < +s0 + +n; k++) { let t0 = performance.now(); const s = S.create(w, k), load = performance.now() - t0; t0 = performance.now(); let i = 0, trace = [], stuck = 0, lx = 0, lz = 0, ov = 0, ovn = 0, cnt = {}; 
+  for (; i < 30 * 190 && s.phase === 'walk'; i++) { const m = s.me; let ix, iz; if (m.y < .4 && Math.abs(m.x - S.doorX(4)) < 3) { const D = S.doorX(4), T = s.train; const go = T.st === 'open' && T.t < 9.5; ix = (D + (go || m.z > S.edgeAt(s, m.x) - .3 ? 0 : 1.4) - m.x) * 2; iz = go ? (Math.abs(m.x - D) < .55 ? 1 : .2) : (s.edge[4] - 1.3 - m.z); } else { w.dir(s.fIn[S.TARGET], m.x, m.z, m.y, o); ix = o.x; iz = o.z; }
+    const sl = Math.hypot(m.x - lx, m.z - lz); if (i % 30 === 0) { stuck = sl < .4 ? stuck + 1 : 0; lx = m.x; lz = m.z; }
+    S.step(s, { x: ix, z: iz, push: mode === 'push' && (stuck > 0 || m.y < .4 && s.train.st === 'open') }); for (const e of s.events.splice(0)) cnt[e.type] = (cnt[e.type] || 0) + 1;
+    if (stuck > 25 && m.y > .4) break; if (i % 300 === 0) { trace.push(`${i / 30}s(${m.x.toFixed(0)},${m.z.toFixed(0)},y${m.y.toFixed(1)})`); for (const p of s.people) for (const q of s.people) if (q.id > p.id && Math.abs(p.y - q.y) < .9) { const d = Math.hypot(p.x - q.x, p.z - q.z); if (d < S.R * 2) { ovn++; ov = Math.max(ov, 1 - d / S.R / 2); } } } }
+  console.log(`씨앗${k} ${s.phase} ${(i / 30).toFixed(0)}초 문 ${s.door < 0 ? '-' : S.doorName(s.door)} 놓침 ${s.missed} 밀침 ${s.shoved} 부딪힘 ${s.bumps} 사람 ${s.people.length} 준비 ${load.toFixed(0)}ms 스텝 ${((performance.now() - t0) / i).toFixed(2)}ms 최대겹침 ${(ov * 100).toFixed(0)}% ${JSON.stringify(cnt)}\n  ${trace.join(' ')}`); }
