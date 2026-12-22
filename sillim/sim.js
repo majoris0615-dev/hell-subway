@@ -53,7 +53,7 @@ export function step(s, input) {
   for (const g of GATES) for (const l of g.lanes) { if (l.stuck > 0) l.stuck -= DT; l.occ = []; } for (const b of P) { const g = gateOf(b); if (g) g[1].occ.push(b); }
   // 하려는 움직임
   for (const b of P) { b.px = b.x; b.pz = b.z; b.t += DT; if (b.mad > 0) b.mad -= DT; let ux = 0, uz = 0, sp = b.sp;
-    if (b.me) { if (s.warm) continue; const L = Math.hypot(input.x, input.z), k = L > 1 ? 1 / L : 1; ux = input.x * k; uz = input.z * k; sp = WALK; const p = input.push && s.stamina > .02 && L > .15; b.push = p; s.stamina = Math.max(0, Math.min(1, s.stamina + (p ? -DT / 5 : DT / 6))); if (input.push && !p && s.stamina <= .02) b.push = false; b.m = p ? 7 : 1.15; if (p) sp *= .72; b.want = L; }
+    if (b.me) { if (s.warm) continue; const L = Math.hypot(input.x, input.z), k = L > 1 ? 1 / L : 1; ux = input.x * k; uz = input.z * k; sp = WALK; const p = input.push && s.stamina > .02 && L > .15; b.push = p; s.stamina = Math.max(0, Math.min(1, s.stamina + (p ? -DT / 7 : DT / 4))); if (input.push && !p && s.stamina <= .02) b.push = false; b.m = p ? 7 : 1.15; if (p) sp *= .72; b.want = L; }
     else if (b.st === 'in') { ux = (b.hx - b.x) * 5; uz = (b.hz - b.z) * 5; sp = 1; b.m = 2.8; }
     else if (b.st === 'board') { const dx = doorX(b.goal); const z = rz(s, b); ux = z < -.45 ? (dx - b.x) * 1.4 : 0; uz = 1; sp = 1.5; b.m = 1.7; if (z > .62) { b.gone = 1; } if (T.open < .6) { b.st = 'go'; b.slot = null; } }
     else if (b.st === 'alight') { ux = (b.x - doorX(b.door)) * .5; uz = -1; sp = 1.7; b.m = 2; if (rz(s, b) < -1.15) { b.st = 'out'; b.m = 1.2; } }
@@ -68,7 +68,7 @@ export function step(s, input) {
       if (b.st === 'go' && b.y < .4 && b.d < 14) queue(s, b);
       // 앞이 막히면 오른쪽으로 비켜 감
       if (!e && b.ahead) { const q = b.ahead; ux += -uz * .7 * q; uz += b.dx * .7 * q; } }
-    const k = b.me ? .35 : .22; b.vx += (ux * sp - b.vx) * k; b.vz += (uz * sp - b.vz) * k; const e = onEsc(b); moveBody(s, b, (b.vx + (e > 0 ? ESC.v : e < 0 ? -ESC.v : 0)) * DT, b.vz * DT);
+    const k = b.me ? .35 : .22; b.vx += (ux * sp - b.vx) * k; b.vz += (uz * sp - b.vz) * k; const e = onEsc(b); if (b.me && !b.push) solid(s, b); const kx = b.kx || 0, kz = b.kz || 0; if (kx || kz) { const f = Math.hypot(kx, kz) < .05 ? 0 : 1 - DT * 4; b.kx = kx * f; b.kz = kz * f; } moveBody(s, b, (b.vx + kx + (e > 0 ? ESC.v : e < 0 ? -ESC.v : 0)) * DT, (b.vz + kz) * DT);
     if (Math.hypot(b.vx, b.vz) > .25 && b.st !== 'wait') { const f = Math.atan2(b.vz, b.vx); let d = f - b.face; d = Math.atan2(Math.sin(d), Math.cos(d)); b.face += d * .2; } b.y += (b.fy - b.y) * .4; b.ahead = 0; }
   collide(s); s.people = P.filter(b => !b.gone);
   // 막혀서 꼼짝 못 하는 사람은 멀리서 치움
@@ -76,15 +76,24 @@ export function step(s, input) {
   const g = gateOf(me); if (g && !s.passed && g[0] === GATES[0] && me.z < -.9) { s.passed = true; say(s, 'gate', '삑', me); }
   return s;
 }
+// 밀기를 안 누르면 사람은 벽과 같다: 닿은 사람 쪽으로는 못 가고 옆으로 비껴가기만 한다. 틈이 몸보다 좁으면 못 지나간다
+function solid(s, me) { const N = []; for (const p of s.people) if (p !== me && Math.abs(p.y - me.y) < .9 && Math.abs(p.x - me.x) < .7 && Math.abs(p.z - me.z) < .7) N.push(p);
+  const hit = (vx, vz) => { let w = null, wd = 0; for (const p of N) { const ax = p.x - me.x, az = p.z - me.z, d = Math.hypot(ax, az), n = Math.hypot(ax - vx * DT, az - vz * DT); if (n < R * 2 - .005 && n < d - 1e-5 && R * 2 - n > wd) { wd = R * 2 - n; w = [ax / (d || 1), az / (d || 1)]; } } return w; };
+  let { vx, vz } = me; for (let i = 0; i < 3; i++) { const h = hit(vx, vz); if (!h) { me.vx = vx; me.vz = vz; return; } const k = vx * h[0] + vz * h[1]; vx -= h[0] * k * 1.02; vz -= h[1] * k * 1.02; } me.vx = me.vz = 0; }
 function queue(s, b) { const D = doorX(b.goal); let best = null, bd = 1e9; s.slots ??= {}; const Q = s.slots[b.goal] ??= []; if (!Q.length) for (let k = 0; k < 7; k++) for (const e of [-1, 1]) for (const c of [0, 1]) { const x = D + e * (.95 + c * .52), z = s.edge[b.goal] - .75 - k * .54; if (s.world.free(x, z, 0, .15) && s.world.free(x, z - .3, 0, .1)) Q.push({ x, z, who: null, k: k + c * .4 }); }
   for (const q of Q) { if (q.who && !q.who.gone && q.who.slot === q) continue; if (q.k < bd) { bd = q.k; best = q; } }
   if (best) { best.who = b; b.slot = best; b.st = 'wait'; } else b.goal = DOORS[s.rand() * DOORS.length | 0]; }
+// 앞에 내가 있어도 안 비키고 치고 가는 사람: 셋 중 하나, 뛰는 사람, 내리는 사람
+const rude = b => b.id % 3 === 0 || b.kind === 'run' || b.st === 'alight' || b.st === 'board';
 const GRID = new Map();
 function collide(s) { const P = s.people, me = s.me, C = .6; for (let it = 0; it < 3; it++) { GRID.clear(); for (const b of P) { const k = Math.floor(b.x / C) * 4096 + Math.floor(b.z / C); let g = GRID.get(k); if (!g) GRID.set(k, g = []); g.push(b); b.k = k; }
   for (const b of P) for (const o of NEAR) { const g = GRID.get(b.k + o); if (!g) continue; for (const q of g) { if (q.id <= b.id || Math.abs(q.y - b.y) > .9) continue; let dx = q.x - b.x, dz = q.z - b.z, d = Math.hypot(dx, dz); if (d < 1e-3) { dx = .01; d = .01; }
-    if (it === 0 && d < .85) { const bv = b.vx * dx + b.vz * dz, qv = -(q.vx * dx + q.vz * dz); if (bv > .3) b.ahead = 1; if (qv > .3) q.ahead = 1; }
-    const o = R * 2 - d; if (o <= 0) continue; const t = b.m + q.m, nx = dx / d, nz = dz / d, c = Math.min(o, .09); moveBody(s, b, -nx * c * q.m / t, -nz * c * q.m / t); moveBody(s, q, nx * c * b.m / t, nz * c * b.m / t);
-    if (b.me || q.me) { const z = b.me ? q : b; if (me.push && z.mad <= 0) { const ix = (z.x - me.x) * me.vx + (z.z - me.z) * me.vz; if (ix > 0) { s.shoved++; z.mad = 2.2; say(s, 'shove', '', z); } } else if (!me.push && z.st !== 'wait' && !(z.hit > s.t) && Math.hypot(z.vx, z.vz) > 1 && (me.x - z.x) * z.vx + (me.z - z.z) * z.vz > 0) { z.hit = s.t + 3; s.bumps++; say(s, 'bump', '', z); } } } } } }
+    if (it === 0 && d < .85) { const bv = b.vx * dx + b.vz * dz, qv = -(q.vx * dx + q.vz * dz); if (bv > .3 && !(q.me && rude(b))) b.ahead = 1; if (qv > .3 && !(b.me && rude(q))) q.ahead = 1; }
+    const o = R * 2 - d; if (o <= 0) continue; const t = b.m + q.m, nx = dx / d, nz = dz / d, c = Math.min(o, .09);
+    // 밀기를 안 누른 나는 사람을 못 밀고 내가 밀린다. 벽에 막혀 못 밀릴 때만 상대가 멈춘다
+    if ((b.me || q.me) && !me.push) { const g = b.me ? 1 : -1, z = b.me ? q : b, ox = me.x, oz = me.z; moveBody(s, me, -nx * g * c, -nz * g * c); const left = c - Math.hypot(me.x - ox, me.z - oz); if (left > .001) moveBody(s, z, nx * g * left, nz * g * left); }
+    else { moveBody(s, b, -nx * c * q.m / t, -nz * c * q.m / t); moveBody(s, q, nx * c * b.m / t, nz * c * b.m / t); }
+    if (b.me || q.me) { const z = b.me ? q : b; if (me.push && z.mad <= 0) { const ix = (z.x - me.x) * me.vx + (z.z - me.z) * me.vz; if (ix > 0) { s.shoved++; z.mad = 2.2; say(s, 'shove', '', z); } } else if (!me.push && z.st !== 'wait' && !(z.hit > s.t) && Math.hypot(z.vx, z.vz) > .7 && (me.x - z.x) * z.vx + (me.z - z.z) * z.vz > 0) { z.hit = s.t + 1.5; const v = Math.hypot(z.vx, z.vz), L = Math.hypot(me.x - z.x, me.z - z.z) || 1, k = Math.min(2.2, v * 1.1); me.kx = ((me.x - z.x) / L * .5 + z.vx / v * .5) * k; me.kz = ((me.z - z.z) / L * .5 + z.vz / v * .5) * k; s.bumps++; say(s, 'bump', '', z); } } } } } }
 const NEAR = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) NEAR.push(i * 4096 + j);
 function train(s) { const T = s.train, me = s.me; T.t -= DT; const near = DOORS;
   if (T.st === 'away' && T.t <= 0) { T.st = 'arrive'; T.t = 6; T.n++; say(s, 'arrive', '열차가 들어옵니다'); }
