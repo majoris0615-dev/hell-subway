@@ -33,6 +33,14 @@ export class World {
     for (let n = 0; n < N * 2; n++) if ((n < N ? lo[n] : hi[n - N]) > -900) { let e = false; nb(n, m => { if (m < 0) e = true; }); if (e) { dist[id[n]] = 0; q.push(n); } }
     for (let k = 0; k < q.length; k++) { const n = q[k]; const g = dist[id[n]]; if (g < 5) nb(n, m => { if (m >= 0 && dist[id[m]] > g + 1) { dist[id[m]] = g + 1; q.push(m); } }); }
     for (let n = 0; n < M; n++) c[n] = [9, 4, 2, 1.4, 1.15][dist[n]] || 1; return this._c = c; }
+  // 몸이 실제로 지나갈 수 있는 방향만 골라 목표 쪽으로 (모서리와 벽에 걸리지 않게)
+  // 그 칸 가운데에 몸이 들어가는지(한 번 계산하면 기억)
+  fits(n) { const F = this._f ??= new Uint8Array(this.N * 2); if (F[n]) return F[n] === 1; const c = n % this.N, x = this.box[0] + (c % this.W + .5) * this.cell_, z = this.box[2] + ((c / this.W | 0) + .5) * this.cell_, ok = this.free(x, z, this.height(n), .15); F[n] = ok ? 1 : 2; return ok; }
+  way(D, x, z, y, out) { const id = this.id, here = this.node(x, z, y); let best = here < 0 ? Infinity : D[id[here]], got = false; out.x = out.z = 0; const d0 = best;
+    for (const [a, b] of RING16) { let yy = y; for (let s = .2; s < 1.3; s += .2) { const px = x + a * s, pz = z + b * s; const n = this.node(px, pz, yy); if (n < 0 || !this.fits(n)) break; yy = this.height(n); const v = D[id[n]] + s * .15; if (v < best - .02) { best = v; out.x = a; out.z = b; got = true; } } }
+    if (!got) return this.dir(D, x, z, y, out); return d0; }
+  // 두 점 사이를 몸이 곧장 지나갈 수 있는가
+  clearLine(x0, z0, x1, z1, y, r) { const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / .15); for (let i = 1; i <= n; i++) if (!this.free(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n, y, r)) return false; return true; }
   // 거리장 내리막 방향(조금 앞을 내다봄)
   dir(D, x, z, y, out) { let bx = 0, bz = 0; const here = this.node(x, z, y); const id = this.id; let best = here < 0 ? Infinity : D[id[here]]; for (const [a, b] of RING16) for (const s of [.15, .3, .45, .6]) { const n = this.node(x + a * s, z + b * s, y); if (n < 0) break; if (s > .2 && D[id[n]] < best) { best = D[id[n]]; bx = a; bz = b; } } out.x = bx; out.z = bz; return best; }
 }

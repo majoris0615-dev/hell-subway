@@ -63,21 +63,22 @@ export class View {
   put(mesh, i, x, y, z, ry, rz, s, col) { this.e.set(0, ry, rz); this.m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e), this.sc.set(s, s, s)); mesh.setMatrixAt(i, this.m); if (col) mesh.setColorAt(i, col); }
   draw(st, al, t, dt) { const me = st.me, lerp = (b, k, p) => b[p] + (b[k] - b[p]) * al, mx = lerp(me, 'x', 'px'), mz = lerp(me, 'z', 'pz'), my = me.y; this.u.uDoor.value = st.train.open;
     // 카메라: 뒤에서 살짝 위. 벽에 닿으면 당긴다
-    const cx = Math.cos(this.yaw), cz = Math.sin(this.yaw), w = this.world, open = st.train.open > .5 && my < .5 && me.z > edgeAt(st, me.x) - .3; let far = 0, back = me.fy, off = 0;
+    // 막히면 확 당기지 않고, 뒤가 트인 쪽으로 천천히 돌아간다
+    const cl = v => Math.max(0, Math.min(1, v)), H = 2.42 - .47 * cl((my - 4.7) / .5) * cl((mx + 71) / 3) * cl((6.2 - my) / .5); // 출구 통로는 천장이 낮다
+    const w = this.world, open = st.train.open > .5 && my < .5 && me.z > edgeAt(st, me.x) - .3;
     const wall = (x, y, z) => { if (y > 5.6 && x < -70.6) return z < 8.95 || z > 11.55 || x < -87.2; if (open && y < 3 && z > edgeAt(st, x) - .6 && Math.abs(x - doorX(Math.round((40 - x) / 5))) < .95) return false; return w.solid(x, y, z); };
-    // 옆이 벽이면 카메라를 벽 반대쪽으로 조금 비켜서 가장 멀리 물러날 수 있는 자리를 고른다
-    let best = -9; for (const o of [0, .25, -.25, .5, -.5]) { let F = 0, by = me.fy, bk = me.fy, thru = false; for (let t = .1; t <= Math.abs(o) + .01; t += .1) { const q = Math.sign(o) * t; if (wall(mx - cz * q, my + 2.42, mz + cx * q)) thru = true; } if (thru) continue; // 벽 건너편으로는 비켜서지 않는다
-      for (let f = .05; f < 3.45; f += .08) { const q = o * Math.min(1, f / .35), x = mx - cx * f - cz * q, z = mz - cz * f + cx * q, n = w.node(x, z, by); if (n >= 0) by = w.height(n); const y = Math.max(my + 2.42, by + 2.05); if (o && f < .3) continue; if (wall(x, y, z) || wall(x - cz * .11, y, z + cx * .11) || wall(x + cz * .11, y, z - cx * .11)) break; F = f < .36 ? 0 : f - .17; bk = by; }
-      const v = F - Math.abs(o) * .9 + (Math.sign(o) === Math.sign(this.off || 0) ? .15 : 0); if (v > best) { best = v; far = F; back = bk; off = o; } if (o === 0 && F > 3) break; }
-    this.off = (this.off || 0) + (off - (this.off || 0)) * Math.min(1, dt * 5); const ox = -cz * this.off, oz = cx * this.off;
-    this.back = this.back === undefined ? back : this.back + (back - this.back) * Math.min(1, dt * 6); this.dist = far < this.dist ? far : this.dist + (far - this.dist) * Math.min(1, dt * 3);
+    const ray = (yaw, m) => { const c = Math.cos(yaw), q = Math.sin(yaw); let F = 0, by = me.fy, bk = me.fy; for (let f = .1; f < 3.45; f += .1) { const x = mx - c * f, z = mz - q * f, n = w.node(x, z, by), k = Math.min(m, .06 + f * .25); if (n >= 0) by = w.height(n); if (f < .55) { if (wall(x, my + 1.2, z)) break; continue; } // 머리 위로 튀어나온 문틀은 봐주고 몸 높이의 벽만 본다
+      const y = Math.max(my + H, by + H - .37); if (wall(x, y, z) || wall(x - q * k, y, z + c * k) || wall(x + q * k, y, z - c * k)) break; F = Math.max(0, f - .15); bk = by; } return [F, bk]; };
+    this.orb ??= 0; let want = 0; if (ray(this.yaw, .3)[0] < 1.7) { let bs = -9; for (let i = 0; i <= 12; i++) for (const g of i ? [1, -1] : [1]) { const o = i * .17 * g, v = Math.min(2.4, ray(this.yaw + o, .26)[0]) - Math.abs(o) * .55 - Math.abs(o - this.orb) * .35; if (v > bs) { bs = v; want = o; } } }
+    this.orb += Math.max(-1.6 * dt, Math.min(1.6 * dt, (want - this.orb) * Math.min(1, dt * 4)));
+    const yaw = this.head = this.yaw + this.orb, cx = Math.cos(yaw), cz = Math.sin(yaw), [far, back] = ray(yaw, .12);
+    this.back = this.back === undefined ? back : this.back + (back - this.back) * Math.min(1, dt * 6); this.dist += Math.max(-7 * dt, (far - this.dist) * Math.min(1, dt * (far < this.dist ? 9 : 1.6)));
     this.cy = this.cy === undefined ? my : this.cy + (my - this.cy) * Math.min(1, dt * 10);
-    // 등이 벽에 붙으면 내 머리 바로 위에서 앞을 본다
-    const u = Math.min(1, this.dist / 2.6), f = 2 + .2 * u, lo = 1.25 - .1 * u; this.cam.position.set(mx - cx * this.dist + ox * Math.min(1, this.dist / .35), Math.max(this.cy + 2.42, this.back + 2.05), mz - cz * this.dist + oz * Math.min(1, this.dist / .35)); this.cam.lookAt(mx + cx * f, this.cy + lo, mz + cz * f);
+    this.cam.position.set(mx - cx * this.dist, Math.max(this.cy + H, this.back + H - .37), mz - cz * this.dist); this.cam.lookAt(mx + cx * 2.2, this.cy + 1.15, mz + cz * 2.2);
     const up = my > 2.2, low = my < 4.2; for (const m of this.floors.B1F) m.visible = up || (mx < -10 && my > .5); for (const m of this.floors.B2F) m.visible = low || mx > -52; this.placeTrain(st); const under = this.cam.position.y < 2.95; for (const m of this.roof) m.visible = low; this.lamps.count = under ? this.lamps.instanceMatrix.count : this.nUp; for (const m of this.near) m.visible = m.position.distanceTo(this.cam.position) > 4.2;
     const P = this.P; let n = 0, l = 0, r = 0, b = 0, ph = 0, bx = 0; const cp = this.cam.position; for (const p of st.people) { const x = lerp(p, 'x', 'px'), z = lerp(p, 'z', 'pz'), dx = x - cp.x, dz = z - cp.z; if (Math.abs(p.y - my) > 5 || dx * cx + dz * cz < -1 || dx * dx + dz * dz > 3600) continue; if (!p.me && (Math.hypot(dx, p.y + 1.45 - cp.y, dz) < .8 || (dx * cx + dz * cz < this.dist - .4 && Math.abs(dx * cz - dz * cx) < .36))) continue; // 카메라를 가리는 사람은 숨김
       if (n >= MAX) break;
-      const v = Math.hypot(p.vx, p.vz), on = v > .2 ? Math.min(.62, v * .36) : 0; p.gait = (p.gait || p.phase) + v * dt * 5.4; const sw = Math.sin(p.gait) * on, h = p.h, ry = -p.face, y = p.y + Math.abs(Math.cos(p.gait)) * on * .05, lean = p.push ? -.07 : p.mad > 1.6 ? .16 : 0;
+      const v = p.mv || 0, on = v > .25 ? Math.min(.62, v * .36) : 0; p.gait = (p.gait || p.phase) + v * dt * 5.4; const sw = Math.sin(p.gait) * on, h = p.h, ry = -p.face, y = p.y + Math.abs(Math.cos(p.gait)) * on * .05, lean = p.push ? -.07 : p.mad > 1.6 ? .16 : 0;
       this.put(P.body, n, x, y, z, ry, lean, h, p.me ? this.mine ??= new T.Color(0x1f5fd0) : COAT[p.look % 8]); this.put(P.head, n, x, y, z, ry, lean - (p.kind === 'phone' ? .1 : 0), h, this.skin ??= new T.Color(0xe6bd9d)); this.put(P.hair, n, x, y, z, ry, lean - (p.kind === 'phone' ? .1 : 0), h, HAIR[p.id % 4]); n++;
       const sx = Math.sin(ry) * .09 * h, sz = Math.cos(ry) * .09 * h; for (const e of [-1, 1]) this.put(P.leg, l++, x + sx * e, y + .82 * h, z + sz * e, ry, sw * e, h, PANTS[p.id % 4]);
       const ph1 = p.kind === 'phone' || (p.st === 'wait' && p.id % 3), au = p.push ? 1.45 + Math.sin(t * 9) * .08 : 0; p.arm = (p.arm || 0) + (au - (p.arm || 0)) * Math.min(1, dt * 14); // 밀 때는 두 팔을 앞으로 뻗는다

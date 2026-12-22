@@ -7,10 +7,10 @@ const DOORS = [2, 4, 6, 8, 10, 12, 14, 16, 18], POP = [4, 4, 4, 4, 2, 6, 6, 8, 8
 // 개찰구 통로 중심. 우측통행으로 들어가는 쪽, 나오는 쪽을 나눔
 export const GATES = [
   { z0: -1.75, z1: 0.35, lanes: [-35.95, -35.2, -34.45, -33.7, -32.95, -32.25, -31.5].map((x, i) => ({ x, in: i > 2, stuck: 0 })) },
-  { z0: -8.3, z1: -6.3, lanes: [-34.9, -34.2, -33.4, -32.75, -32.0, -31.25, -30.55].map((x, i) => ({ x, in: i < 4, stuck: 0 })) }];
+  { z0: -8.3, z1: -6.2, lanes: [-34.9, -34.2, -33.6, -32.0, -31.25, -30.55].map((x, i) => ({ x, in: i < 3, stuck: 0 })) }];
 export const ESC = { x0: -83.4, x1: -71.6, up: [9.2, 9.92], down: [10.62, 11.36], v: 0.8 };
 // 나타나는 곳(출구 통로)과 초당 인원
-const INS = [{ x: -84, z: 11.0, y: 11.6, r: .75, esc: 1 }, { x: -61.5, z: 21, y: 8.1, r: .3, alt: 1 }, { x: -66, z: -16, y: 5.33, r: .7 }, { x: -14, z: -16, y: 5.33, r: .7 }, { x: -14, z: 14, y: 5.33, r: .8 }];
+const INS = [{ x: -84, z: 11.0, y: 11.6, r: .75, esc: 1 }, { x: -66, z: -16, y: 5.33, r: .7 }, { x: -14, z: -16, y: 5.33, r: .7 }, { x: -14, z: 14, y: 5.33, r: .8 }];
 const OUTS = [[-84, 9.55, 11.6], [-62, 20, 7.6], [-66, -16, 5.33], [-14, -16, 5.33], [-14, 14, 5.33]];
 const COLORS = 8;
 export function create(world, seed, opt) { const g = prepare(world, seed, opt); let r; while (!(r = g.next()).done); return r.value; }
@@ -37,11 +37,11 @@ function spawn(s) { if (s.people.length >= s.max) return; for (const g of INS) {
   const z = g.esc ? (s.rand() < .5 ? ESC.down[0] + .05 : ESC.down[1] - .05) : g.z + (s.rand() - .5) * 2, x = g.x + (g.esc ? 0 : (s.rand() - .5) * 2);
   if (s.world.node(x, z, g.y) < 0 || s.people.some(p => Math.hypot(p.x - x, p.z - z) < .5 && Math.abs(p.y - g.y) < 1)) continue;
   const k = s.rand(), b = body(s, x, z, g.y, { goal: POP[s.rand() * POP.length | 0] });
-  if (k < .13) { b.kind = 'phone'; b.sp = .8; } else if (k < .18) b.kind = 'stop'; else if (k < .24) b.kind = 'case'; else if (k < .30) { b.kind = 'run'; b.sp = 2.7; } else if (k < .36) b.card = 1;
+  if (k < .13) { b.kind = 'phone'; b.sp = .8; } else if (k < .25) { b.kind = 'stop'; b.sp = 1.5; } else if (k < .31) b.kind = 'case'; else if (k < .40) { b.kind = 'run'; b.sp = 2.9; } else if (k < .46) b.card = 1;
   if (g.esc) b.stand = s.rand() < .72 ? ESC.down[1] - .05 : s.rand() < .16 ? ESC.down[0] + .05 : 0; s.people.push(b); } }
 const onEsc = b => b.x > ESC.x0 && b.x < ESC.x1 && b.y > 5.5 && b.z > 8.9 && b.z < 11.7 ? (b.z < 10.25 ? -1 : 1) : 0;
 const gateOf = b => { if (b.y < 4 || b.y > 5.2) return null; for (const g of GATES) if (b.z > g.z0 - .12 && b.z < g.z1 + .12) for (const l of g.lanes) if (Math.abs(b.x - l.x) < .37) return [g, l]; return null; };
-const tmp = { x: 0, z: 0 };
+const tmp = { x: 0, z: 0 }, HALT = ['어 여기가 아닌가', '아 맞다', '잠깐 톡 좀', '어디로 가야 되지'];
 export const edgeAt = (s, x) => { const u = Math.max(0, Math.min(38.99, (40 - x) / 5)), i = u | 0; return s.edge[i] + (s.edge[i + 1] - s.edge[i]) * (u - i); }; // 이 x에서 승강장 끝 z
 const rz = (s, b) => b.z - edgeAt(s, b.x);
 export const boarding = s => s.train.open > .4 && s.me.y < .5 && rz(s, s.me) > -1.1 && Math.abs(s.me.x - doorX(Math.round((40 - s.me.x) / 5))) < 1;
@@ -63,22 +63,28 @@ export function step(s, input) {
     else if (b.st === 'board') { const dx = doorX(b.goal); const z = rz(s, b); ux = z < -.45 ? (dx - b.x) * 1.4 : 0; uz = 1; sp = 1.5; b.m = 1.7; if (z > .62) { b.gone = 1; } if (T.open < .6) { b.st = 'go'; b.slot = null; } }
     else if (b.st === 'alight') { ux = (b.x - doorX(b.door)) * .5; uz = -1; sp = 1.7; b.m = 2; if (rz(s, b) < -1.15) { b.st = 'out'; b.m = 1.2; } }
     else if (b.st === 'wait') { ux = (b.slot.x - b.x) * 3; uz = (b.slot.z - b.z) * 3; const L = Math.hypot(ux, uz); if (L < .15) ux = uz = 0; else if (L > 1) { ux /= L; uz /= L; } sp = 1; b.m = 2.6; b.face = Math.PI / 2; }
-    else { const F = b.st === 'out' ? s.fOut[b.goal] : s.fIn[b.goal], e = onEsc(b); if (((b.id + s.t * 30 | 0) & 3) === 0 || b.dx === undefined) { b.d = w.dir(F, b.x, b.z, b.y, tmp); b.dx = tmp.x; b.dz = tmp.z; } ux = b.dx; uz = b.dz;
+    else { const F = b.st === 'out' ? s.fOut[b.goal] : s.fIn[b.goal], e = onEsc(b); if (((b.id + s.t * 30 | 0) & 3) === 0 || b.dx === undefined) { b.d = w.way(F, b.x, b.z, b.y, tmp); b.dx = tmp.x; b.dz = tmp.z; } ux = b.dx; uz = b.dz;
       if (e) { ux = e > 0 ? 1 : -1; uz = 0; if (b.stand) { ux = 0; uz = (b.stand - b.z) * 3; } }
-      if (b.st === 'out' && b.y < .4 && b.door !== undefined && !(b.lazy > 1)) { const D = doorX(b.door); if (Math.abs(b.x - D) < 1.2 && rz(s, b) > -2.6) { ux = (D - b.x) * 1.5; uz = -1; } } // 내린 사람은 줄 사이로 곧장 빠져나온다
-      const q = lineUp(b); if (q) { ux = q[0]; uz = q[1]; }
+      if (b.st === 'out' && b.y < .4 && b.door !== undefined && !(b.lazy > 1)) { const D = doorX(b.door); if (Math.abs(b.x - D) < 1.2 && rz(s, b) > -2.6 && (rz(s, b) > -.5 || w.free(b.x, b.z - .3, b.y, .17))) { ux = (D - b.x) * 1.5; uz = -1; } } // 내린 사람은 줄 사이로 곧장 빠져나온다
+      const q = lineUp(s, b); if (q) { ux = q[0]; uz = q[1]; }
       if (b.kind === 'phone' && !q) uz += Math.sin(b.t * .9 + b.phase) * .35;
-      if (b.kind === 'stop' && !e) { if (b.hold > 0) { b.hold -= DT; ux = uz = 0; b.m = 2.4; } else { b.m = 1; if (rand() < DT * .09 && b.y < 5.5) { b.hold = 1.6 + rand() * 1.6; if (Math.hypot(b.x - me.x, b.z - me.z) < 3) say(s, 'stop', '갑자기 멈춤', b); } } }
       const g = gateOf(b); if (g) { ux = 0; uz = (b.st === 'go') === (g[0] === GATES[0]) ? -1 : 1; b.lane = null; } // 통로에 들어서면 끝까지 지나간다
       if (g && b.st === 'go' && b.card && !b.carded && Math.abs(b.z - (g[0].z0 + g[0].z1) / 2) < .55) { b.carded = 1; g[1].stuck = 2.6; g[1].who = b.id; b.freeze = 2.6; say(s, 'card', '삑- 카드를 다시 대주세요', b); }
       if (b.freeze > 0) { b.freeze -= DT; ux = uz = 0; }
       if (b.st === 'out' && b.d < 1) b.gone = 1;
-      if (b.st === 'go' && b.y < .4 && Math.abs(b.x - doorX(b.goal)) < 4.5) queue(s, b);
+      if (b.st === 'go' && b.y < .4 && Math.abs(b.x - doorX(b.goal)) < 4.5 && !(b.nq > s.t)) queue(s, b);
       // 앞이 막히면 오른쪽으로 비켜 감
-      if (!e && !q && !g && b.ahead) { const q = b.ahead; ux += -uz * .7 * q; uz += b.dx * .7 * q; } }
+      if (!e && !q && !g && b.ahead) { const q = b.ahead; const sx = -uz * .7 * q, sz = ux * .7 * q; if (w.free(b.x + sx * .4, b.z + sz * .4, b.y, .17)) { ux += sx; uz += sz; } else if (w.free(b.x - sx * .4, b.z - sz * .4, b.y, .17)) { ux -= sx; uz -= sz; } } }
+    // 빌런 1. 뛰는 사람: 가는 길에 내가 있으면 비키지 않고 어깨로 치고 지나간다
+    if (b.kind === 'run' && b.st !== 'wait' && !gateOf(b) && !onEsc(b)) { b.m = 2; const dx = me.x - b.x, dz = me.z - b.z, d = Math.hypot(dx, dz), L = Math.hypot(ux, uz) || 1; if (Math.abs(b.y - me.y) < 1 && d > .5 && d < 3.5 && (dx * ux + dz * uz) / (d * L) > .8 && !(b.hit > s.t)) { ux = ux / L * .6 + dx / d * .4; uz = uz / L * .6 + dz / d * .4; } }
+    // 빌런 2. 앞에서 걷다가 갑자기 멈추는 사람: 내가 바로 뒤에 따라붙으면 멈춘다
+    if (b.kind === 'stop' && b.st !== 'wait' && !gateOf(b) && !onEsc(b)) { if (b.hold > 0) { b.hold -= DT; ux = uz = 0; b.vx *= .5; b.vz *= .5; b.m = 5; if (b.hold <= 0) b.rest = 4 + rand() * 3; } else { b.m = 1.2; if (b.rest > 0) b.rest -= DT; else { const dx = b.x - me.x, dz = b.z - me.z, d = Math.hypot(dx, dz), mv = Math.hypot(me.vx, me.vz), front = d > .5 && d < 1.7 && mv > .8 && Math.abs(b.y - me.y) < 1 && (dx * me.vx + dz * me.vz) / (d * mv) > .75;
+          if (rand() < DT * (front ? 4 : .08)) { b.hold = 1.6 + rand() * 1.8; if (d < 4) say(s, 'stop', HALT[rand() * HALT.length | 0], b); } } } }
     const k = b.me ? .35 : .22; b.vx += (ux * sp - b.vx) * k; b.vz += (uz * sp - b.vz) * k; const e = onEsc(b); if (b.me && !b.push) solid(s, b); const kx = b.kx || 0, kz = b.kz || 0; if (kx || kz) { const f = Math.hypot(kx, kz) < .05 ? 0 : 1 - DT * 4; b.kx = kx * f; b.kz = kz * f; } moveBody(s, b, (b.vx + kx + (e > 0 ? ESC.v : e < 0 ? -ESC.v : 0)) * DT, (b.vz + kz) * DT);
     if (Math.hypot(b.vx, b.vz) > .25 && b.st !== 'wait') { const f = Math.atan2(b.vz, b.vx); let d = f - b.face; d = Math.atan2(Math.sin(d), Math.cos(d)); b.face += d * .2; } b.y += (b.fy - b.y) * .4; b.ahead = 0; }
   collide(s); s.people = P.filter(b => !b.gone);
+  // 실제로 움직인 속도. 막혀 있으면 걷는 시늉을 하지 않는다
+  for (const b of P) { const e = onEsc(b), v = Math.hypot(b.x - b.px - (e > 0 ? ESC.v : e < 0 ? -ESC.v : 0) * DT, b.z - b.pz) / DT; b.mv = (b.mv || 0) + (Math.min(v, 3.2) - (b.mv || 0)) * .2; }
   // 막혀서 꼼짝 못 하는 사람은 멀리서 치움
   if ((s.t * 30 | 0) % 60 === 0) for (const b of s.people) { if (b.me || b.st === 'wait' || b.st === 'in') continue; const g = Math.hypot(b.x - (b.ox ?? 1e3), b.z - (b.oz ?? 1e3)); b.lazy = g < .3 ? (b.lazy || 0) + 1 : 0; b.ox = b.x; b.oz = b.z; if (b.lazy > 3 && Math.hypot(b.x - me.x, b.z - me.z) > 14) b.gone = 1; }
   const g = gateOf(me); if (g && !s.passed && g[0] === GATES[0] && me.z < -.9) { s.passed = true; say(s, 'gate', '삑', me); }
@@ -92,11 +98,12 @@ function solid(s, me) { const N = []; for (const p of s.people) if (p !== me && 
 function reach(s, me, fx, fz) { for (const p of s.people) { if (p === me || Math.abs(p.y - me.y) > .9) continue; const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz) || 1; if (d > 1 || (dx * fx + dz * fz) / d < .5) continue;
     const v = p.st === 'in' ? 1 : 1.5, ax = fx * .65 + dx / d * .35, az = fz * .65 + dz / d * .35; p.kx = (p.kx || 0) + (ax * v - (p.kx || 0)) * .35; p.kz = (p.kz || 0) + (az * v - (p.kz || 0)) * .35; if (p.mad <= 0) { s.shoved++; p.mad = 2.2; say(s, 'shove', '', p); } } }
 // 개찰구 앞에서는 덜 붐비는 통로를 골라 그 앞에 줄을 선다
-function lineUp(b) { if (b.y < 4 || b.y > 5.2 || Math.abs(b.x + 33.3) > 4.6) return b.lane = null; for (let i = 0; i < 2; i++) { const g = GATES[i], dir = (b.st === 'go') === (i === 0) ? -1 : 1, gap = dir < 0 ? b.z - g.z1 : g.z0 - b.z; if (gap < 0 || gap > 2.2) continue; if (!b.lane && b.dz * dir < .25) return null;
+function lineUp(s, b) { if (b.y < 4 || b.y > 5.2 || Math.abs(b.x + 33.3) > 4.6) return b.lane = null; for (let i = 0; i < 2; i++) { const g = GATES[i], dir = (b.st === 'go') === (i === 0) ? -1 : 1, gap = dir < 0 ? b.z - g.z1 : g.z0 - b.z; if (gap < 0 || gap > 2.2) continue; if (!b.lane && b.dz * dir < .25) return null;
     if (!b.lane) { let bd = 1e9; for (const l of g.lanes) if (l.in === (b.st === 'go')) { const c = Math.abs(l.x - b.x) + l.n * .7 + (l.stuck > 0 ? 1.5 : 0); if (c < bd) { bd = c; b.lane = l; } } }
-    const dx = b.lane.x - b.x, a = Math.abs(dx); return [Math.max(-1, Math.min(1, dx * 3)), dir * (a < .18 ? 1 : gap > .55 ? .5 : 0)]; } return b.lane = null; }
+    const dx = b.lane.x - b.x, a = Math.abs(dx); if (a > .3 && gap > .3 && !s.world.free(b.x + Math.sign(dx) * .25, b.z, b.y, .16)) return null; return [Math.max(-1, Math.min(1, dx * 3)), dir * (a < .18 ? 1 : gap > .55 ? .5 : 0)]; } return b.lane = null; }
 function queue(s, b) { const D = doorX(b.goal); let best = null, bd = 1e9; s.slots ??= {}; const Q = s.slots[b.goal] ??= []; if (!Q.length) for (let k = 0; k < 5; k++) for (const e of [-1, 1]) for (const c of [0, 1]) { const x = D + e * (.95 + c * .52), z = s.edge[b.goal] - .75 - k * .54; if (s.world.free(x, z, 0, .15) && s.world.free(x, z - .3, 0, .1)) Q.push({ x, z, who: null, k: k + c * .4 }); }
   for (const q of Q) { if (q.who && !q.who.gone && q.who.slot === q) continue; if (q.k < bd) { bd = q.k; best = q; } }
+  if (best && !s.world.clearLine(b.x, b.z, best.x, best.z, 0, .15)) { b.nq = s.t + .4; return; } // 줄 설 자리까지 벽이 있으면 길을 따라 더 간다
   if (best) { best.who = b; b.slot = best; b.st = 'wait'; } else b.goal = DOORS[s.rand() * DOORS.length | 0]; }
 // 앞에 내가 있어도 안 비키고 치고 가는 사람: 셋 중 하나, 뛰는 사람, 내리는 사람
 const rude = b => b.id % 3 === 0 || b.kind === 'run' || b.st === 'alight' || b.st === 'board';
@@ -108,7 +115,7 @@ function collide(s) { const P = s.people, me = s.me, C = .6; for (let it = 0; it
     // 밀기를 안 누른 나는 사람을 못 밀고 내가 밀린다. 벽에 막혀 못 밀릴 때만 상대가 멈춘다
     if ((b.me || q.me) && !me.push) { const g = b.me ? 1 : -1, z = b.me ? q : b, ox = me.x, oz = me.z; moveBody(s, me, -nx * g * c, -nz * g * c); const left = c - Math.hypot(me.x - ox, me.z - oz); if (left > .001) moveBody(s, z, nx * g * left, nz * g * left); }
     else { moveBody(s, b, -nx * c * q.m / t, -nz * c * q.m / t); moveBody(s, q, nx * c * b.m / t, nz * c * b.m / t); }
-    if (b.me || q.me) { const z = b.me ? q : b; if (me.push && z.mad <= 0) { const ix = (z.x - me.x) * me.vx + (z.z - me.z) * me.vz; if (ix > 0) { s.shoved++; z.mad = 2.2; say(s, 'shove', '', z); } } else if (!me.push && z.st !== 'wait' && !(z.hit > s.t) && Math.hypot(z.vx, z.vz) > .7 && (me.x - z.x) * z.vx + (me.z - z.z) * z.vz > 0) { z.hit = s.t + 1.5; const v = Math.hypot(z.vx, z.vz), L = Math.hypot(me.x - z.x, me.z - z.z) || 1, k = Math.min(2.2, v * 1.1); me.kx = ((me.x - z.x) / L * .5 + z.vx / v * .5) * k; me.kz = ((me.z - z.z) / L * .5 + z.vz / v * .5) * k; s.bumps++; say(s, 'bump', '', z); } } } } } }
+    if (b.me || q.me) { const z = b.me ? q : b; if (me.push && z.mad <= 0) { const ix = (z.x - me.x) * me.vx + (z.z - me.z) * me.vz; if (ix > 0) { s.shoved++; z.mad = 2.2; say(s, 'shove', '', z); } } else if (!me.push && z.st !== 'wait' && !(z.hit > s.t) && Math.hypot(z.vx, z.vz) > .7 && (me.x - z.x) * z.vx + (me.z - z.z) * z.vz > 0) { z.hit = s.t + 1.5; const v = Math.hypot(z.vx, z.vz), L = Math.hypot(me.x - z.x, me.z - z.z) || 1, k = z.kind === 'run' ? 2.4 : Math.min(2.2, v * 1.1); me.kx = ((me.x - z.x) / L * .5 + z.vx / v * .5) * k; me.kz = ((me.z - z.z) / L * .5 + z.vz / v * .5) * k; s.bumps++; say(s, 'bump', z.kind === 'run' ? '아 비켜요' : '', z); } } } } } }
 const NEAR = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) NEAR.push(i * 4096 + j);
 function train(s) { const T = s.train, me = s.me; T.t -= DT; const near = DOORS;
   if (T.st === 'away' && T.t <= 0) { T.st = 'arrive'; T.t = 6; T.n++; say(s, 'arrive', '열차가 들어옵니다'); }
