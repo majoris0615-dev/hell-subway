@@ -13,13 +13,15 @@ export class World {
   // y에서 한 걸음에 닿는 바닥 칸(층 포함 번호). 없으면 -1
   node(x, z, y) { const c = this.cell(x, z); if (c < 0) return -1; const a = this.lo[c], b = this.hi[c], q = y * 100; if (a > -900 && Math.abs(a - q) < 62) return c; if (b > -900 && Math.abs(b - q) < 62) return c + this.N; return -1; }
   // 그 점이 벽이나 기둥 속인가 (카메라용)
-  solid(x, y, z) { const c = this.cell(x, z), k = Math.floor((y - .4) / .25); return c >= 0 && k >= 0 && k < 32 && (this.wall[c] >>> k & 1) === 1; }
+  solid(x, y, z) { const c = this.cell(x, z), k = Math.floor((y - .4) / (this.wallStep || .25)); return c >= 0 && k >= 0 && k < 32 && (this.wall[c] >>> k & 1) === 1; }
   height(n) { return (n < this.N ? this.lo[n] : this.hi[n - this.N]) / 100; }
   // 몸 둘레 8점이 모두 바닥 위인가
   free(x, z, y, r) { for (const [a, b] of RING) { const n = this.node(x + a * r, z + b * r, y); if (n < 0 || this.shut[n]) return false; } return true; }
   move(b, dx, dz, r) { // 벽에 닿으면 미끄러진다
-    if (this.free(b.x + dx, b.z + dz, b.y, r)) { b.x += dx; b.z += dz; } else if (this.free(b.x + dx, b.z, b.y, r)) b.x += dx; else if (this.free(b.x, b.z + dz, b.y, r)) b.z += dz;
+    if (this.free(b.x + dx, b.z + dz, b.y, r)) { b.x += dx; b.z += dz; } else if (this.free(b.x + dx, b.z, b.y, r)) b.x += dx; else if (this.free(b.x, b.z + dz, b.y, r)) b.z += dz; else if (!this.free(b.x, b.z, b.y, r)) this.unstick(b, dx, dz, r);
     const n = this.node(b.x, b.z, b.y); if (n >= 0) b.fy = this.height(n); }
+  // 난간이나 모서리에 몸이 끼였을 때: 더 트인 쪽으로 조금씩 빠져나온다
+  unstick(b, dx, dz, r) { const open = (x, z) => { let k = 0; const c = this.node(x, z, b.y); if (c < 0 || this.shut[c]) return -9; for (const [p, q] of RING) { const n = this.node(x + p * r, z + q * r, b.y); if (n >= 0 && !this.shut[n]) k++; } return k; }; let best = open(b.x, b.z), bx = 0, bz = 0; const L = Math.hypot(dx, dz) || 1; for (const [p, q] of RING16) for (const s of [.04, .1]) { const v = open(b.x + p * s, b.z + q * s) + (p * dx + q * dz) / L * .4 - s; if (v > best) { best = v; bx = p * Math.min(s, .05); bz = q * Math.min(s, .05); } } if (this.node(b.x + bx, b.z + bz, b.y) >= 0) { b.x += bx; b.z += bz; } }
   // 목표까지 거리. 벽 가까이는 비싸게 쳐서 가운데로 걷게 한다
   field(goals, block, reach = Infinity) {
     const { W, N, lo, hi, id } = this, D = new Float32Array(this.M).fill(Infinity), cost = this.clear(), B = []; const push = (n, d) => { const k = d * 2 | 0; (B[k] ??= []).push(n); };
