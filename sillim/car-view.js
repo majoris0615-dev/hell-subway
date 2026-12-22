@@ -1,6 +1,6 @@
 // 지하철 실내 화면. 천장과 벽은 안쪽 면만 그려서, 카메라가 밖으로 나가도 가리지 않는다
 import * as T from './vendor/three.module.min.js';
-import { DOORS, SEATS, STOPS, BAY } from './car-sim.js';
+import { nextOf, DOORS, SEATS, STOPS, BAY } from './car-sim.js';
 const W = 1.42, H = 2.24, L = 9.85, PL = 40, G = 0x00a84d;
 const box = (w, h, d, x, y, z) => new T.BoxGeometry(w, h, d).translate(x, y, z);
 const zwall = (x0, x1, y0, y1, z) => { const g = new T.PlaneGeometry(x1 - x0, y1 - y0); if (z > 0) g.rotateY(Math.PI); return g.translate((x0 + x1) / 2, (y0 + y1) / 2, z); };
@@ -49,7 +49,7 @@ export class CarView {
     this.trav += st.v * 22 * dt; const on = Math.abs(st.plat) < 58; for (const e of [-1, 1]) { const p = this.pl[e], here = on && e === st.side; p.g.visible = here; p.g.position.x = st.plat; this.tun[e].position.x = here ? st.plat + (st.plat > 0 ? -PL - 60 : PL + 60) : 0; if (here && Math.abs(st.plat) < .01) this.tun[e].position.x = 1e3; if (here) { const n = STOPS[st.pk].name; if (p.name !== n) { p.name = n; this.text(p.c, p.t, [n], '#f7f7f4', '#1a5c38'); } for (const q of p.psd) q.position.x = q.userData.x + q.userData.k * st.open * .76; } }
     for (let i = 0; i < 40; i++) { const e = i % 2 ? 1 : -1; let x = ((i >> 1) * 6 - this.trav) % 120; if (x < -60) x += 120; if ((on && e === st.side && Math.abs(x - st.plat) < PL) || e * V.cam.position.z > W) x = 1e3; this.lights.setMatrixAt(i, m.makeTranslation(x, 1.62, e * 2.45)); } this.lights.instanceMatrix.needsUpdate = true;
     for (const d of this.doors) { const u = d.userData; d.position.x = u.x + u.k * (u.e === st.side ? st.open * .64 : 0); }
-    const n = STOPS[Math.min(st.k + 1, STOPS.length - 1)], lb = st.st === 'open' ? `${STOPS[st.k].name}역입니다` : st.said >= 2 ? `이번 역 ${n.name}  ${n.side < 0 ? '왼쪽' : '오른쪽'} 문` : `다음 역 ${n.name}`; if (lb !== this.label) { this.label = lb; this.text(this.lc, this.lt, [lb], '#10181c', '#ffb547'); }
+    const n = STOPS[nextOf(st.k)], lb = st.st === 'open' ? `${STOPS[st.k].name}역입니다` : st.said >= 2 ? `이번 역 ${n.name}  ${n.side < 0 ? '왼쪽' : '오른쪽'} 문` : `다음 역 ${n.name}`; if (lb !== this.label) { this.label = lb; this.text(this.lc, this.lt, [lb], '#10181c', '#ffb547'); }
     // 손잡이는 쏠리는 쪽으로 흔들린다
     this.sw = (this.sw || 0) + (st.sway * .8 + Math.sin(t * 7) * .035 * st.v - (this.sw || 0)) * Math.min(1, dt * 7); 
     // 카메라: 등 뒤 위에서 내려다본다. 위아래로 끌면 높이가 바뀐다
@@ -58,5 +58,5 @@ export class CarView {
     this.fit(this.straps, this.sx, 2.05, 1); this.fit(this.bars, this.bx, 2.06); this.fit(this.racks, this.rx, 1.88); this.fit(this.poles, this.pp, H / 2);
     V.crowd(st, al, t, dt, cx, cz, 0, cr, .34); this.ring.position.set(mx, .02, mz); this.ring.visible = !me.sit;
     let fq = null, fd = 5; if (!me.sit) for (const q of st.seats) if (!q.who) { const e = Math.hypot(q.x - mx, q.z - mz); if (e < fd) { fd = e; fq = q; } } this.free.visible = !!fq; if (fq) this.free.position.set(fq.x, 1.25 + Math.sin(t * 7) * .06, fq.z * .95); // 가까운 빈자리 표시
-    const last = st.k === STOPS.length - 1 || (st.k === STOPS.length - 2 && st.said >= 2), d = DOORS.reduce((p, q) => Math.abs(q - mx) < Math.abs(p - mx) ? q : p); this.dot.visible = last; this.dot.position.set(d, .012, -BAY - .02); this.dot.material.opacity = .5 + .3 * Math.sin(t * 6); V.r.render(this.s, V.cam); }
+    const last = st.k === STOPS.length - 1 || (nextOf(st.k) === STOPS.length - 1 && st.said >= 2), d = DOORS.reduce((p, q) => Math.abs(q - mx) < Math.abs(p - mx) ? q : p); this.dot.visible = last; this.dot.position.set(d, .012, -BAY - .02); this.dot.material.opacity = .5 + .3 * Math.sin(t * 6); V.r.render(this.s, V.cam); }
 }
