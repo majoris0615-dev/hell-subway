@@ -53,8 +53,8 @@ export class CarView {
     // 손잡이는 쏠리는 쪽으로 흔들린다
     this.sw = (this.sw || 0) + (st.sway * .8 + Math.sin(t * 7) * .035 * st.v - (this.sw || 0)) * Math.min(1, dt * 7); 
     // 카메라: 등 뒤 위에서 내려다본다. 위아래로 끌면 높이가 바뀐다
-    const k = Math.min(1, dt * 9); this.cx = this.cx === undefined ? mx : this.cx + (mx - this.cx) * k; this.cz = this.cz === undefined ? mz : this.cz + (mz - this.cz) * k; this.shake *= Math.max(0, 1 - dt * 6); const j = this.shake * Math.sin(t * 60) + .012 * st.v * Math.sin(t * 23), yaw = V.head = V.yaw, cx = Math.cos(yaw), cz = Math.sin(yaw), a = .80 + V.pitch, D = 3.0, by = me.sit ? 1.0 : 1.2; V.orb = 0;
-    const cy = by + Math.sin(a) * D, cr = Math.cos(a) * D; V.cam.position.set(this.cx - cx * cr, cy + j, this.cz - cz * cr); V.cam.lookAt(this.cx + cx * .35, by + .1 + j, this.cz + cz * .35);
+    const k = Math.min(1, dt * 6); this.cx = this.cx === undefined ? mx : this.cx + (mx - this.cx) * k; this.cz = this.cz === undefined ? mz : this.cz + (mz - this.cz) * k; const yaw = V.head = V.yaw, cx = Math.cos(yaw), cz = Math.sin(yaw), a = .84 + V.pitch, D = 3.4, by = me.sit ? 1.0 : 1.2; V.orb = 0;
+    const cy = by + Math.sin(a) * D, cr = Math.cos(a) * D; V.cam.position.set(this.cx - cx * cr, cy, this.cz - cz * cr); V.cam.lookAt(this.cx + cx * .35, by + .1, this.cz + cz * .35);
     this.fit(this.straps, this.sx, 2.05, 1); this.fit(this.bars, this.bx, 2.06); this.fit(this.racks, this.rx, 1.88); this.fit(this.poles, this.pp, H / 2);
     V.crowd(st, al, t, dt, cx, cz, 0, cr, .34); this.ring.position.set(mx, .02, mz); this.ring.visible = !me.sit;
     let fq = null, fd = 5; if (!me.sit) for (const q of st.seats) if (!q.who) { const e = Math.hypot(q.x - mx, q.z - mz); if (e < fd) { fd = e; fq = q; } } this.free.visible = !!fq; if (fq) this.free.position.set(fq.x, 1.25 + Math.sin(t * 7) * .06, fq.z * .95); // 가까운 빈자리 표시

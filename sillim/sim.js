@@ -62,7 +62,7 @@ export function step(s, input) {
     else if (b.st === 'alight') { ux = (b.x - doorX(b.door)) * .5; uz = -1; sp = 1.7; b.m = 2; if (rz(s, b) < -1.15) { b.st = 'out'; b.m = 1.2; } }
     else if (b.st === 'wait') { ux = (b.slot.x - b.x) * 3; uz = (b.slot.z - b.z) * 3; const L = Math.hypot(ux, uz); if (L < .15) ux = uz = 0; else if (L > 1) { ux /= L; uz /= L; } sp = 1; b.m = 2.6; b.face = Math.PI / 2; }
     else { const F = b.st === 'out' ? s.fOut[b.goal] : s.fIn[b.goal], e = onEsc(b); if (((b.id + s.t * 30 | 0) & 3) === 0 || b.dx === undefined) { b.d = w.way(F, b.x, b.z, b.y, tmp); b.dx = tmp.x; b.dz = tmp.z; } ux = b.dx; uz = b.dz;
-      if (e) { ux = e > 0 ? 1 : -1; uz = 0; if (b.stand) { ux = 0; uz = (b.stand - b.z) * 3; } }
+      if (e) { ux = e > 0 ? 1 : -1; uz = 0; if (b.stand) { ux = 0; uz = Math.max(-.35, Math.min(.35, (b.stand - b.z) * 3)); } }
       if (b.st === 'out' && b.y < .4 && b.door !== undefined && !(b.lazy > 1)) { const D = doorX(b.door); if (Math.abs(b.x - D) < 1.2 && rz(s, b) > -2.6 && (rz(s, b) > -.5 || w.free(b.x, b.z - .3, b.y, .17))) { ux = (D - b.x) * 1.5; uz = -1; } } // 내린 사람은 줄 사이로 곧장 빠져나온다
       const q = lineUp(s, b); if (q) { ux = q[0]; uz = q[1]; }
       if (b.kind === 'phone' && !q) uz += Math.sin(b.t * .9 + b.phase) * .35;
@@ -80,7 +80,8 @@ export function step(s, input) {
     if (b.kind === 'stop' && b.st !== 'wait' && !gateOf(b) && !onEsc(b)) { if (b.hold > 0) { b.hold -= DT; ux = uz = 0; b.vx *= .5; b.vz *= .5; b.m = 5; if (b.hold <= 0) b.rest = 4 + rand() * 3; } else { b.m = 1.2; if (b.rest > 0) b.rest -= DT; else { const dx = b.x - me.x, dz = b.z - me.z, d = Math.hypot(dx, dz), mv = Math.hypot(me.vx, me.vz), front = d > .5 && d < 1.7 && mv > .8 && Math.abs(b.y - me.y) < 1 && (dx * me.vx + dz * me.vz) / (d * mv) > .75;
           if (rand() < DT * (front ? 4 : .08)) { b.hold = 1.6 + rand() * 1.8; if (d < 4) say(s, 'stop', HALT[rand() * HALT.length | 0], b); } } } }
     const k = b.me ? .35 : .22; b.vx += (ux * sp - b.vx) * k; b.vz += (uz * sp - b.vz) * k; const e = onEsc(b); if (b.me && !b.push) solid(s, b); const kx = b.kx || 0, kz = b.kz || 0; if (kx || kz) { const f = Math.hypot(kx, kz) < .05 ? 0 : 1 - DT * 4; b.kx = kx * f; b.kz = kz * f; } moveBody(s, b, (b.vx + kx + (e > 0 ? ESC.v : e < 0 ? -ESC.v : 0)) * DT, (b.vz + kz) * DT);
-    if (Math.hypot(b.vx, b.vz) > .25 && b.st !== 'wait') { const f = Math.atan2(b.vz, b.vx); let d = f - b.face; d = Math.atan2(Math.sin(d), Math.cos(d)); b.face += d * .2; } b.y += (b.fy - b.y) * .4; b.ahead = 0; }
+    if (e && !b.me) { const d = e > 0 ? -b.face : Math.PI - b.face; b.face += Math.atan2(Math.sin(d), Math.cos(d)) * .2; } // 에스컬레이터에서는 가는 쪽을 본다
+    else if (Math.hypot(b.vx, b.vz) > .25 && b.st !== 'wait') { const f = Math.atan2(b.vz, b.vx); let d = f - b.face; d = Math.atan2(Math.sin(d), Math.cos(d)); b.face += d * .2; } b.y += (b.fy - b.y) * .4; b.ahead = 0; }
   collide(s); s.people = P.filter(b => !b.gone);
   // 실제로 움직인 속도. 막혀 있으면 걷는 시늉을 하지 않는다
   for (const b of P) { const e = onEsc(b), v = Math.hypot(b.x - b.px - (e > 0 ? ESC.v : e < 0 ? -ESC.v : 0) * DT, b.z - b.pz) / DT; b.mv = (b.mv || 0) + (Math.min(v, 3.2) - (b.mv || 0)) * .2; }
